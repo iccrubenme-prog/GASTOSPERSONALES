@@ -303,7 +303,9 @@ details.mas .f{margin-top:6px}
 .sp-b.b1{animation-delay:.25s}.sp-b.b2{animation-delay:.42s}.sp-b.b3{animation-delay:.59s}
 .sp-base{transform-box:fill-box;transform-origin:left;transform:scaleX(0);animation:spBase .5s .1s ease-out forwards}
 .sp-trend{stroke-dasharray:140;stroke-dashoffset:140;animation:spDraw .8s .85s ease-in-out forwards}
-.sp-coin{transform-box:fill-box;transform-origin:center;opacity:0;animation:spCoinIn 1s 1.15s cubic-bezier(.2,1.2,.3,1) forwards, spCoinFloat 2.6s 2.4s ease-in-out infinite}
+.sp-coin{transform-box:fill-box;transform-origin:center;opacity:0;animation:spCoinIn .8s 1.2s cubic-bezier(.2,1.2,.3,1) forwards, spCoinFloat 2.6s 2.4s ease-in-out infinite}
+.sp-pulse{fill:none;stroke:#ffd36e;stroke-width:3;opacity:0;transform-box:fill-box;transform-origin:center;animation:spPulseR 1.2s 1.6s ease-out forwards, spPulseR 1.6s 3.4s ease-out infinite}
+@keyframes spPulseR{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.9)}}
 .sp-shine{animation:spSweep 1.1s 1.9s ease-in-out, spSweep 1.1s 4.4s ease-in-out}
 .sp-spark circle{transform-box:fill-box;transform-origin:center;opacity:0;animation:spPop .9s 1.85s ease-out forwards}
 .sp-spark circle:nth-child(2n){animation-delay:1.95s}
@@ -320,7 +322,7 @@ details.mas .f{margin-top:6px}
 @keyframes spRise{to{transform:scaleY(1)}}
 @keyframes spBase{to{transform:scaleX(1)}}
 @keyframes spFade{from{opacity:0}to{opacity:1}}
-@keyframes spCoinIn{0%{opacity:0;transform:translate(0,-140px) rotateY(0deg) scale(.6)}55%{opacity:1;transform:translate(0,6px) rotateY(540deg) scale(1.08)}75%{transform:translate(0,-6px) rotateY(700deg) scale(.98)}100%{opacity:1;transform:translate(0,0) rotateY(720deg) scale(1)}}
+@keyframes spCoinIn{0%{opacity:0;transform:scale(0)}55%{opacity:1;transform:scale(1.18)}75%{transform:scale(.94)}100%{opacity:1;transform:scale(1)}}
 @keyframes spCoinFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 @keyframes spSweep{from{transform:rotate(20deg) translateX(0)}to{transform:rotate(20deg) translateX(130px)}}
 @keyframes spPop{0%{opacity:0;transform:scale(0)}40%{opacity:1;transform:scale(1.8)}100%{opacity:0;transform:scale(.4)}}
@@ -826,6 +828,7 @@ main.scrolled .filt .search{padding-top:9px;padding-bottom:9px}
       </g>
       <path class="sp-trend" d="M46 120 L82 96 L108 104 L150 70" fill="none" stroke="#ffd36e" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
       <g class="sp-coinwrap" transform="translate(160 60)">
+        <circle class="sp-pulse" r="46"/>
         <g class="sp-coin">
           <circle r="46" fill="url(#spRim)"/><circle r="40" fill="url(#spGold)"/>
           <circle r="34" fill="none" stroke="#fff3c9" stroke-width="2.5" opacity=".75"/>
@@ -1889,7 +1892,8 @@ function renderSub(){
               <div class="priv" style="grid-column:1/-1"><div class="between small"><span class="muted">💵 Dinero en la cuenta</span><b>${mx2(s0)}</b></div>${apartT>0? `<div class="between small"><span class="muted">💳 Apartado para pagar tarjetas</span><b>${mx2(apartT)}</b></div><div class="small muted">Lo que debes hoy en tus tarjetas. Al registrar el pago desde Efectivo, sale de aquí.</div>`:""}${sobrT>=1? `<div class="between small"><span class="muted">💰 Sobrante (ya no se necesita para tarjetas)</span><b class="pos">${mx2(sobrT)}</b></div>`:""}</div>`
           : `<div class="priv"><small>${t==="Fondo"?"Disponible en el fondo":"Saldo hoy"}</small><b class="${s0<0?"neg":""}">${mx2(s0)}</b></div><div><small>Gastado ${esc(pl.toLowerCase())}</small><b>${mx(gp)}</b></div>`;
         const util = cr&&lim? `<div class="track"><div class="fill ${deuda>lim*.85?"over":deuda>lim*.6?"warn":""}" style="width:${Math.min(100,deuda/lim*100)}%"></div></div>`:"";
-        const fechas = cr&&(c.DiaCorte||c.DiaPago)? `<div class="small muted">${c.DiaCorte? "✂️ Corte "+prox(c.DiaCorte):""}${c.DiaCorte&&c.DiaPago?" · ":""}${c.DiaPago? "📅 Pagar antes del "+prox(c.DiaPago):""}</div>`:"";
+        const tpc= cr? cicloTC(c) : null;
+        const fechas = (tpc? `<div class="small" style="margin:4px 0"><b class="${tpc.pago!=null&&tpc.pago<0.5?"pos":"neg"}">${esc(txtPagoTC(c))}</b>${tpc.pago!=null&&deuda-tpc.pago>=1? `<div class="small muted">El resto (${mx2(deuda-tpc.pago)}) es de compras después del corte o meses sin intereses por venir.</div>`:""}</div>`:"")+(cr&&(c.DiaCorte||c.DiaPago)? `<div class="small muted">${c.DiaCorte? "✂️ Corte "+prox(c.DiaCorte):""}${c.DiaCorte&&c.DiaPago?" · ":""}${c.DiaPago? "📅 Pagar antes del "+prox(c.DiaPago):""}</div>`:"");
         return `<div class="acc"><div class="acc-h"><span class="dd-card" style="--c1:${c1};--c2:${c2}">${CP_ICO[t]||"💳"}</span><span class="grow"><b>${esc(n===AHORRO? "Efectivo guardado" : n)}</b><div class="small muted">${esc(TIPO_TXT[t]||t)}</div></span>${cr? "" : ""}</div>
           <div class="acc-k">${kpi}</div>${util}
           ${cr&&lim? `<div class="small muted">Gastado ${esc(pl.toLowerCase())}: <b>${mx(gp)}</b></div>`:""}${fechas}
@@ -2589,6 +2593,16 @@ function renderCtaDet(el){
   const porCat=group(g,"Categoria"), porDesc=group(g,m=>m.Descripcion||m.Subcategoria||"Sin concepto").slice(0,8);
   const pers=[...(cortes? [["corte","✂️ Desde el último corte"],["corteAnt","✂️ Corte anterior"]] : []),["cat","Catorcena"],["catAnt","Catorcena anterior"],["mes","Este mes"],["mesAnt","Mes anterior"],["anio","Este año"]].filter(([k])=>(cortes&&cortes[k])||perRango(k));
   const deudaHoy= esTC? Math.max(0,-(saldosCuentas()[n]||0)) : 0, pagosP=S.movs.filter(m=>m.Tipo==="Pago tarjeta"&&m.CuentaDestino===n&&m.Fecha>=a&&m.Fecha<=b);
+  const kc= esTC? cicloTC(c) : null;
+  const edoTC= kc? `<div class="card priv"><h2>🧾 Estado de cuenta del ${sDate(kc.C)} ${kc.C.slice(0,4)}</h2>
+      ${kc.alCorte!=null? `<div class="between"><span class="muted">Deuda al corte</span><b>${mx2(kc.alCorte)}</b></div>`:""}
+      ${kc.msi? `<div class="between"><span class="muted">− Meses sin intereses aún no facturados</span><b>${mx2(kc.msi)}</b></div>`:""}
+      ${kc.manual!=null? `<div class="between"><span class="muted">Pago según tu app (capturado)</span><b>${mx2(kc.manual)}</b></div>`:""}
+      ${kc.pagos? `<div class="between"><span class="muted">− Pagos desde el corte</span><b>${mx2(kc.pagos)}</b></div>`:""}
+      <div class="between" style="border-top:1px solid var(--line);padding-top:6px"><span><b>Por pagar${kc.P? " antes del "+sDate(kc.P):""}</b></span><b class="${kc.pago!=null&&kc.pago<0.5?"pos":"neg"}">${kc.pago==null? "—" : kc.pago<0.5? "✅ Pagado" : mx2(kc.pago)}</b></div>
+      <div class="small muted">Lo que compres después del ${sDate(kc.C)} va al siguiente corte. Deuda total hoy ${mx2(kc.hoy)}.</div>
+      <div class="f" style="margin-top:8px"><label>${kc.manual!=null? "Corregir" : "¿No coincide? Escribe"} el pago para no generar intereses que dice tu app</label><input id="cdPagoReal" inputmode="decimal" placeholder="${kc.est!=null? mx2(kc.est):"$0"}"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" id="cdPagoOk">💾 Guardar pago del corte</button>${kc.manual!=null? `<button class="btn sm" id="cdPagoDel">↺ Usar el cálculo de la app</button>`:""}</div></div>` : esTC? `<div class="card"><div class="small muted">💡 Agrega el <b>día de corte</b> y el <b>día de pago</b> de esta tarjeta (hoja CUENTAS: DiaCorte, DiaPago) para saber cuánto pagar en cada estado de cuenta.</div></div>`:"";
   const cuadreTC= esTC? `<div class="card priv"><h2>🧮 Cuadre con tu app de ${esc(n)}</h2>
       <div class="between"><span class="muted">Compras en el periodo (${g.length})</span><b>${mx2(T)}</b></div>
       <div class="between"><span class="muted">Pagos en el periodo (${pagosP.length})</span><b>${mx2(sum(pagosP))}</b></div>
@@ -2604,13 +2618,18 @@ function renderCtaDet(el){
       <div class="small" style="opacity:.85">${g.length} ${g.length===1?"compra":"compras"}${g.length? " · promedio "+mx(T/g.length):""}</div>
       ${insDet.length? `<div class="small priv" style="opacity:.95;margin-top:8px;border-top:1px solid rgb(255 255 255 / .25);padding-top:8px">💵 Saldo hoy${S.cta[n]&&n!==insDet[0]? " (cuenta "+mx2(saldosCuentas()[n]||0)+" + guardado "+mx2(salIns)+")" : ""}: <b>${mx2((S.cta[n]&&!efIns.includes(n)? (saldosCuentas()[n]||0) : 0)+salIns)}</b></div>`:""}</div>
     <div class="filt"><div class="chips" style="overflow-x:auto;flex-wrap:nowrap">${pers.map(([k,l])=>`<button class="chip ${S.ctaPer===k?"on":""}" data-per="${k}">${l}</button>`).join("")}</div></div>
-    ${cuadreTC}
+    ${edoTC}${cuadreTC}
     ${g.length? `<div class="card"><h2>¿En qué se fue?</h2>${barsHTML(porCat,T,null,setDrill("cd-cat",g,n+" · "+lab))}</div>
       <div class="card"><h2>Conceptos que más pesan</h2>${barsHTML(porDesc,T)}</div>` : `<div class="card"><div class="empty">No hay gastos con ${esc(n===AHORRO?"Efectivo guardado":n)} en este periodo.</div></div>`}
     ${ent.length||sal.length? `<div class="card"><div class="between"><h2>${t==="Crédito"||t==="Departamental"?"Pagos a la tarjeta":"Entradas y salidas"}</h2><span class="small priv"><b class="pos">+${mx(sum(ent))}</b> · <b class="neg">−${mx(sum(sal))}</b></span></div>${[...ent,...sal].sort((x,y)=>x.Fecha<y.Fecha?1:-1).map(m=>itemHTML(m,true)).join("")}</div>` : insDet.length? `<div class="card"><div class="empty">No hay entradas ni salidas en este periodo. Cambia el filtro para ver otras fechas.</div></div>`:""}
     ${g.length? `<div class="card"><h2>Todas las compras</h2><div class="list">${g.map(m=>itemHTML(m,true)).join("")}</div></div>`:""}
     <div class="actions">${t==="Crédito"||t==="Departamental"? `<button class="btn" data-pagar="${esc(n)}">Registrar pago</button>`:""}${S.cta[n]? `<button class="btn primary" id="cdAdd">＋ Gasto con ${esc(n===AHORRO?"Efectivo guardado":n)}</button>`:""}</div>`;
   $$("[data-per]",el).forEach(x=>x.onclick=()=>{ S.ctaPer=x.dataset.per; renderSub(); });
+  { const po=$("#cdPagoOk",el), pd=$("#cdPagoDel",el), pr=$("#cdPagoReal",el); if(pr) moneyInput(pr);
+    const guardaPC=(v,fe)=>{ const prev={m:c.PagoCorte,f:c.PagoCorteFecha}; c.PagoCorte=v; c.PagoCorteFecha=fe; renderSub();
+      api("pagoCorte",n,v,fe).then(()=>toast(v===""? "Se usará el cálculo de la app" : "Pago del corte guardado: "+mx2(v))).catch(er=>{ c.PagoCorte=prev.m; c.PagoCorteFecha=prev.f; renderSub(); toast("No se pudo: "+(er.message||er)+(gsViejo()?" · Publica el nuevo Code.gs":"")); }); };
+    if(po) po.onclick=()=>{ const v=Math.round((parseFloat(String(pr.value).replace(/[^0-9.]/g,""))||0)*100)/100; if(pr.value===""||!(v>=0)) return toast("Escribe el monto que dice tu app"); guardaPC(v,kc.C); };
+    if(pd) pd.onclick=()=>guardaPC("",""); }
   { const fb=$("#cdFijar",el); if(fb) fb.onclick=()=>{ const v=Math.round((parseFloat(String($("#cdReal",el).value).replace(/[^0-9.]/g,""))||0)*100)/100;
       if(!fb.dataset.ok){ fb.dataset.ok="1"; fb.textContent="¿Dejar la deuda de "+n+" en "+mx2(v)+" desde hoy? Toca otra vez"; return; }
       fb.disabled=true; const c=S.cta[n], prev={s:c.SaldoInicial,f:c.FechaSaldo}, ay=sumDia(S.hoy,-1);
@@ -3564,7 +3583,7 @@ function insForm(nombre){
 }
 
 /* ================= Mejoras: avisos, dinero, cuadre, revisión, recurrentes, deshacer ================= */
-const GS_REQ="2026.11.26";
+const GS_REQ="2026.11.28";
 function gsViejo(){ return S.d && String(S.d.gsVersion||"") < GS_REQ; }
 function toastAct(msg,label,fn,ms){ const t=$("#toast"); t.innerHTML=`<span>${esc(msg)}</span><button class="tb" type="button">${esc(label)}</button>`; t.classList.add("on","act");
   $(".tb",t).onclick=()=>{ t.classList.remove("on","act"); fn(); }; clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("on","act"), ms||6000); }
@@ -3574,6 +3593,25 @@ function deshacerMovs(ids){
   setPend(p); S.movs=S.movs.filter(m=>!set.has(m.ID)); sortMovs(); flush(); render(); toast("Listo, se deshizo.");
 }
 function guardarMovRapido(o){ const i=S.movs.findIndex(m=>m.ID===o.ID); if(i>=0) S.movs[i]=o; else S.movs.push(o); sortMovs(); const p=pend().filter(x=>!(x.op==="save"&&x.o.ID===o.ID)); p.push({op:"save",o}); setPend(p); flush(); }
+// ===== Pago del estado de cuenta según fecha de corte =====
+// saldo de una cuenta hasta una fecha (incluida)
+function saldoCuentaAl(n,fecha){ const c=S.cta[n]; if(!c) return 0; if(c.FechaSaldo&&c.FechaSaldo>fecha) return null;
+  let v=(c.Tipo==="Crédito"||c.Tipo==="Departamental")? -Math.abs(+c.SaldoInicial||0) : (+c.SaldoInicial||0);
+  for(const m of S.movs){ if(m.Fecha>fecha||(c.FechaSaldo&&m.Fecha<=c.FechaSaldo)) continue; for(const [k,x] of effects(m)) if(k===n) v+=x; }
+  return v; }
+function ultCorte(dc,hasta){ const [y,m,d]=hasta.split("-").map(Number); let Y=y,M=m; if(d<dc){ M--; if(!M){M=12;Y--;} } const L=new Date(Y,M,0).getDate(); return Y+"-"+pad(M)+"-"+pad(Math.min(dc,L)); }
+function pagoTrasCorte(dp,C){ const [y,m,d]=C.split("-").map(Number); let Y=y,M=m; if(dp<=d){ M++; if(M>12){M=1;Y++;} } const L=new Date(Y,M,0).getDate(); return Y+"-"+pad(M)+"-"+pad(Math.min(dp,L)); }
+// {C: fecha de corte, P: fecha límite, alCorte, msi, pagado, pago (lo que falta pagar de ese estado), manual, sinCortar (compras después del corte)}
+function cicloTC(c){ const dc=+c.DiaCorte; if(!dc) return null; const n=c.Cuenta, C=ultCorte(dc,S.hoy), P=c.DiaPago? pagoTrasCorte(+c.DiaPago,C) : null;
+  const sC=saldoCuentaAl(n,C), hoy=Math.max(0,-(saldosCuentas()[n]||0));
+  const msi=(S.d.msi||[]).filter(x=>x.Cuenta===n&&String(x.FechaCompra||"").slice(0,10)<=C).reduce((s,x)=>s+msiFechas(x).filter(fe=>fe>(P||C)).length*(+x.Mensualidad||0),0);
+  const pagos=sum(S.movs.filter(m=>m.Tipo==="Pago tarjeta"&&m.CuentaDestino===n&&m.Fecha>C&&m.Fecha<=S.hoy));
+  const manual= c.PagoCorte!==""&&c.PagoCorte!=null&&String(c.PagoCorteFecha||"").slice(0,10)===C? +c.PagoCorte : null;
+  const alCorte= sC==null? null : Math.max(0,-sC), est= manual!=null? manual : alCorte==null? null : Math.max(0,alCorte-msi);
+  const pago= est==null? null : Math.round(Math.max(0,est-pagos)*100)/100;
+  return {C,P,alCorte,msi:Math.round(msi*100)/100,est,pagos,pago,manual,hoy,sinCortar:Math.round(Math.max(0,hoy-(est||0)+pagos-(alCorte!=null&&manual==null?0:0))*100)/100}; }
+function txtPagoTC(c){ const k=cicloTC(c); if(!k) return null; if(k.pago==null) return "Captura el pago de tu estado de cuenta en Ver desglose";
+  return k.pago<0.5? "✅ Estado del "+sDate(k.C)+" pagado" : "Pagar "+mx2(k.pago)+(k.P? " antes del "+sDate(k.P):"")+" · corte "+sDate(k.C); }
 function proxDia(d){ d=+d; if(!d) return null; const [y,m,dd]=S.hoy.split("-").map(Number); let Y=y,M=m; if(dd>d){ M++; if(M>12){M=1;Y++;} } const last=new Date(Y,M,0).getDate(); return Y+"-"+pad(M)+"-"+pad(Math.min(d,last)); }
 function recurrentes(){
   const ym=S.hoy.slice(0,7), meses=[1,2,3,4].map(i=>addMonth(ym,-i)), desde=meses[3]+"-01", hoyD=+S.hoy.slice(8,10), K={};
@@ -3587,8 +3625,11 @@ function avisos(){
   if(gsViejo()) L.push({c:"bad",ic:"⚠️",t:"Tu hoja tiene una versión vieja de Code.gs",s:"Pega el último Code.gs y publícalo como nueva versión, o algunos datos no se guardarán.",a:"mas"});
   const np=pend().length; if(np) L.push({c:"warn",ic:"📶",t:np+" movimiento"+(np>1?"s":"")+" sin sincronizar",s:"Se guardarán solos cuando haya conexión.",a:""});
   const b=saldosCuentas();
-  S.d.cuentas.filter(c=>(c.Tipo==="Crédito"||c.Tipo==="Departamental")&&c.DiaPago).forEach(c=>{ const deuda=-(b[c.Cuenta]||0), f=proxDia(c.DiaPago); if(deuda<1||!f) return; const d=daysBetween(S.hoy,f);
-    if(d<=7) L.push({c:d<=2?"bad":"warn",ic:"💳",t:`Paga ${c.Cuenta} ${d===0?"hoy":d===1?"mañana":"antes del "+sDate(f)}`,s:"Deuda hoy "+mx2(deuda),a:"pago:"+c.Cuenta}); });
+  S.d.cuentas.filter(c=>(c.Tipo==="Crédito"||c.Tipo==="Departamental")&&c.DiaPago).forEach(c=>{ const deuda=-(b[c.Cuenta]||0), k=cicloTC(c);
+    if(k&&k.P){ if(k.pago!=null&&k.pago<0.5) return; const d=daysBetween(S.hoy,k.P); if(d>7) return;
+      L.push({c:d<=2?"bad":"warn",ic:"💳",t: d<0? `Venció el pago de ${c.Cuenta}` : `Paga ${c.Cuenta} ${d===0?"hoy":d===1?"mañana":"antes del "+sDate(k.P)}`,s: k.pago==null? "Captura en su desglose cuánto dice tu estado de cuenta" : "Pago del corte "+sDate(k.C)+": "+mx2(k.pago)+(deuda-k.pago>=1? " · deuda total "+mx2(deuda):""),a:"pago:"+c.Cuenta}); return; }
+    const f=proxDia(c.DiaPago); if(deuda<1||!f) return; const d=daysBetween(S.hoy,f);
+    if(d<=7) L.push({c:d<=2?"bad":"warn",ic:"💳",t:`Paga ${c.Cuenta} ${d===0?"hoy":d===1?"mañana":"antes del "+sDate(f)}`,s:"Deuda hoy "+mx2(deuda)+" · agrega su día de corte para saber el pago exacto",a:"pago:"+c.Cuenta}); });
   const pr=presupuesto(ym), gm={}; S.movs.forEach(m=>{ if(m.Fecha.startsWith(ym)&&esGastoEf(m)) gm[m.Categoria]=(gm[m.Categoria]||0)+m.Monto; });
   Object.entries(pr).filter(([k,v])=>v>0&&(gm[k]||0)>=v*.9).sort((a,b)=>(gm[b[0]]/b[1])-(gm[a[0]]/a[1])).slice(0,3).forEach(([k,v])=>{ const p=gm[k]/v;
     L.push({c:p>=1?"bad":"warn",ic:"🎯",t:`${k} va en ${Math.round(p*100)}% del presupuesto del mes`,s:`${mx(gm[k])} de ${mx(v)}`,a:"sub:pres"}); });
@@ -3653,7 +3694,7 @@ function renderDinero(el){
       <div class="small muted">Incluye tu efectivo guardado. Del total, tu fondo de ahorro disponible es ${mx2(FON)}.</div></div>
     <div class="card priv"><h2>🧺 Vales de despensa</h2>${row("🧺","Saldo en vales","Solo para súper y despensa",VAL)}</div>
     <div class="card priv"><div class="between"><h2>💳 Lo que debes</h2><b class="neg">${mx2(DEU)}</b></div>
-      ${cr.filter(k=>Math.abs(b[k.Cuenta]||0)>=0.5).map(k=>{ const f=proxDia(k.DiaPago); return row(k.Tipo==="Crédito"?"💳":"🛍️",esc(k.Cuenta),f? "Pagar antes del "+sDate(f):"",Math.max(0,-(b[k.Cuenta]||0)),"neg"); }).join("")||'<div class="empty">Sin deudas 🎉</div>'}</div>
+      ${cr.filter(k=>Math.abs(b[k.Cuenta]||0)>=0.5).map(k=>{ const f=proxDia(k.DiaPago), tp=txtPagoTC(k); return row(k.Tipo==="Crédito"?"💳":"🛍️",esc(k.Cuenta),tp||(f? "Pagar antes del "+sDate(f):""),Math.max(0,-(b[k.Cuenta]||0)),"neg"); }).join("")||'<div class="empty">Sin deudas 🎉</div>'}</div>
     <button class="btn" data-goto="cuadre">⚖️ Cuadrar con mis apps del banco</button>`;
   { const s0=$("#dnSobr0",el); if(s0) s0.onclick=()=>{ const ec=S.d.cuentas.find(k=>k.Tipo==="Efectivo"); if(!ec) return; const nv=Math.round(Math.max(0,(b[ec.Cuenta]||0)-sobr)*100)/100;
     if(!s0.dataset.ok){ s0.dataset.ok="1"; s0.textContent="¿Dejar Efectivo en "+mx2(nv)+"? Toca otra vez"; setTimeout(()=>{ if(s0.isConnected){ delete s0.dataset.ok; s0.textContent="✅ Cuadrar en $0"; } },5000); return; }
@@ -3768,7 +3809,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.11.28-80";
+const APP_BUILD="2026.11.28-81";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
