@@ -606,6 +606,8 @@ details.mas .f{margin-top:6px}
 .ini-nav{min-width:34px;justify-content:center;font-size:18px;font-weight:800;border:0;color:#fff;cursor:pointer} .ini-nav:disabled{opacity:.35;cursor:default}
 .split-p{display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 8px} .split-p .chip{font-size:12px;padding:5px 10px}
 .plz-k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px} .plz-k>div{background:var(--bg);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:1px;min-width:0} .plz-k small{color:var(--muted);font-size:11px} .plz-k b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .plz-k .small{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mon-mini{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);cursor:pointer;font:inherit;color:inherit} .mon-mini .grow{flex:1;display:flex;flex-direction:column;gap:1px} .mon-mini b{font-size:20px} .mon-ic{font-size:26px}
+.mon-row{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;font:inherit;color:inherit;cursor:pointer} .mon-row:first-child{border-top:0} .mon-row .grow{min-width:0;flex:1} .mon-row .r{text-align:right;white-space:nowrap}
 .plz{padding:12px 0;border-top:1px solid var(--line)} .plz:first-of-type{border-top:0} .plz-h{padding:8px 0;border-top:1px dashed var(--line)}
 .iv-sub.open .iv-submore{display:flex}
 .iv-card.open .iv-sub .iv-hint i{transform:none}.iv-card.open .iv-sub.open .iv-hint i{transform:rotate(180deg)}
@@ -702,6 +704,7 @@ main.scrolled .filt .search{padding-top:9px;padding-bottom:9px}
         <button class="item" data-sub="inv"><span class="ico i">📈</span><span class="grow"><div class="t">Inversiones</div><div class="s">SOFIPOs, bancos y efectivo</div></span><span class="arrow">›</span></button>
         <button class="item" data-sub="ahorro"><span class="ico i">🐷</span><span class="grow"><div class="t">Ahorros</div><div class="s">Acumulado, meta por catorcena, fondo y total de dinero</div></span><span class="arrow">›</span></button>
         <button class="item" data-sub="vales"><span class="ico i">🧺</span><span class="grow"><div class="t">Vales de despensa</div><div class="s">Depósitos, gasto y saldo</div></span><span class="arrow">›</span></button>
+        <button class="item" data-sub="monedero"><span class="ico i">🟢</span><span class="grow"><div class="t">Monedero Chedraui</div><div class="s">Lo que ganas en quincena con vales y lo que usas</div></span><span class="arrow">›</span></button>
         <button class="item" data-sub="arqueo"><span class="ico i">💵</span><span class="grow"><div class="t">Arqueo de efectivo</div><div class="s">Cuenta tus billetes y monedas y cuádralos con tu catorcena</div></span><span class="arrow">›</span></button>
       </div>
       <div class="mas-h">📋 Planeación y control</div>
@@ -765,6 +768,9 @@ main.scrolled .filt .search{padding-top:9px;padding-bottom:9px}
     <div class="f" data-for="propina"><label for="fProp">🤝 ¿Cuánto fue de propina? <span style="font-weight:400">(opcional)</span></label>
       <div style="display:flex;gap:6px;align-items:center"><input id="fProp" placeholder="$0" style="flex:1;min-width:0"><button type="button" class="chip" data-pp="10">10%</button><button type="button" class="chip" data-pp="15">15%</button><button type="button" class="chip" data-pp="all">Todo</button></div>
       <div class="small muted" id="fPropTxt">Va incluida en el monto y cuenta en su categoría; en Análisis verás tus propinas aparte.</div></div>
+    <div class="f" data-for="ched"><label class="chk"><input type="checkbox" id="fChed"> <span>🟢 Compra en <b>Chedraui</b> <span class="small muted" style="font-weight:400">(monedero)</span></span></label>
+      <div id="fChedW" class="hide" style="margin-top:6px"><div class="two"><div class="f"><label for="fChedG">➕ Monedero ganado</label><input id="fChedG" placeholder="$0"></div><div class="f"><label for="fChedU">➖ Pagué con monedero</label><input id="fChedU" placeholder="$0"></div></div>
+      <div class="small muted" id="fChedTxt"></div></div></div>
     <div class="f" data-for="cfondo"><label class="chk" style="align-items:flex-start"><input type="checkbox" id="fCFondo"> <span>🛟 Este gasto lo cubre el <b>fondo de ahorro</b><div class="small muted" style="font-weight:400">Lo pagas con la tarjeta, pero el dinero sale del fondo: no cuenta en tu presupuesto y se descuenta del fondo.</div></span></label></div>
     <div class="f" data-for="msi"><label for="fMsi">Meses sin intereses</label><select id="fMsi"><option value="">De contado</option><option>3</option><option>6</option><option>9</option><option>12</option><option>13</option><option>18</option><option>24</option></select></div>
   </div>
@@ -1791,7 +1797,7 @@ function anAutos(){
 /* ================= Sub-páginas de "Más" ================= */
 function renderSub(){
   const k=S.sub, el=$("#p-sub");
-  setTitle(k, {ahorro:"Ahorros", cuentas:"Tarjetas y cuentas", msi:"Compras a meses", inv:"Inversiones", vales:"Vales de despensa", pres:"Presupuesto", ingresos:"Ingresos", arqueo:"Arqueo de efectivo", dinero:"¿Dónde está mi dinero?", cuadre:"Cuadre guiado", revision:"Revisión de datos"}[k] || (k==="ctadet"? S.ctaDet : ""));
+  setTitle(k, {ahorro:"Ahorros", cuentas:"Tarjetas y cuentas", msi:"Compras a meses", inv:"Inversiones", vales:"Vales de despensa", pres:"Presupuesto", ingresos:"Ingresos", arqueo:"Arqueo de efectivo", monedero:"Monedero Chedraui", dinero:"¿Dónde está mi dinero?", cuadre:"Cuadre guiado", revision:"Revisión de datos"}[k] || (k==="ctadet"? S.ctaDet : ""));
   if(k==="ahorro"){
     if(!S.ahAnio) S.ahAnio=+S.hoy.slice(0,4);
     const TODO=S.ahAnio==="todo", yHoy=+S.hoy.slice(0,4);
@@ -1913,6 +1919,7 @@ function renderSub(){
   }
   if(k==="ctadet") renderCtaDet(el);
   if(k==="arqueo") renderArqueo(el);
+  if(k==="monedero") renderMonedero(el);
   if(k==="dinero") renderDinero(el);
   if(k==="cuadre") renderCuadre(el);
   if(k==="revision") renderRevision(el);
@@ -2009,6 +2016,7 @@ function renderSub(){
         <div class="small muted">Saldo = depósitos − gastos pagados con vales. No se mezcla con tus gastos.</div></div>
       <div class="vl-acts"><button class="a1" id="vDep"><span>⬆️</span>Registrar depósito</button><button class="a2" id="vGas"><span>🛒</span>Gasto con vales</button></div>
       <button class="btn" id="vDet" style="font-weight:800">📋 Ver desglose ›</button>
+      ${(()=>{ const pr=monPromo(); return `<div class="card mon-mini priv" role="button" tabindex="0" data-goto="monedero"><span class="mon-ic">🟢</span><span class="grow"><span class="small muted">Monedero Chedraui</span><b>${mx2(monSaldo())}</b><span class="small ${pr.on?"pos":"muted"}">${pr.on? "Promo activa hasta el ${sDate(pr.fin)} · $10 por cada $200 con vales":"Próxima promo: "+sDate(pr.ini)}</span></span><span class="arrow" style="font-size:22px">›</span></div>`; })()}
       <div class="card priv"><h2>📅 Últimos 12 meses <span class="small muted">(pesos)</span></h2><div class="tbl"><table class="vl-tbl"><thead><tr><th>Mes</th><th>Depósito</th><th>Gasto</th><th>Dif.</th><th>Saldo</th></tr></thead><tbody>
         ${filas.map(x=>`<tr class="${x.ym===ymH?"act":""}"><td>${MES[+x.ym.slice(5)-1]}<small>${x.ym.slice(2,4)}</small></td><td class="pos">${nmx(x.d)}</td><td class="neg">${nmx(x.g)}</td><td><span class="pill ${x.dif<0?"neg":"pos"}">${x.dif>0?"+":""}${nmx(x.dif)}</span></td><td class="sal">${nmx(x.saldo)}</td></tr>`).join("")}
         </tbody><tfoot><tr><td>Total</td><td class="pos">${nmx(TD)}</td><td class="neg">${nmx(TG)}</td><td><span class="pill ${TD-TG<0?"neg":"pos"}">${TD-TG>0?"+":""}${nmx(TD-TG)}</span></td><td></td></tr></tfoot></table></div>
@@ -2016,6 +2024,7 @@ function renderSub(){
       ${(()=>{ const desde=addMonth(S.hoy.slice(0,7),-5)+"-01"; const tk=(S.d.tickets||[]).filter(t=>t.Fecha>=desde); if(!tk.length) return `<div class="card"><h2>🧾 Artículos comprados con vales</h2><div class="empty">Escanea tus tickets al registrar un gasto con vales y aquí verás qué compras más.</div></div>`;
         const T=tk.reduce((s,t)=>s+(+t.Monto||0),0); const porArt=group(tk.map(t=>({Monto:+t.Monto, A:String(t.Articulo).toUpperCase()})),"A").slice(0,12); const porT=group(tk.map(t=>({Monto:+t.Monto,T:t.Tienda||"—"})),"T");
         return `<div class="card"><h2>🧾 Artículos comprados con vales <span class="small muted">(6 meses)</span></h2>${barsHTML(porArt,T)}</div><div class="card"><h2>🏪 Por tienda</h2>${barsHTML(porT,T)}</div>`; })()}`;
+    $$("[data-goto]",el).forEach(x=>x.onclick=()=>openSub(x.dataset.goto));
     $("#vDet").onclick=()=>{ const vc=(S.d.cuentas.find(k=>k.Tipo==="Vales")||{}).Cuenta||VALES; S.ctaDet=vc; S.ctaPer=S.ctaPer||"cat"; openSub("ctadet"); };
     $("#vDep").onclick=()=>openForm({Tipo:"Ingreso",Fuente:"Vales de despensa",CuentaDestino:"Vales de despensa"},{dst:"Vales de despensa",fuente:"Vales de despensa"});
     $("#vGas").onclick=()=>openForm({Tipo:"Gasto",Categoria:"Súper y despensa",Subcategoria:"Despensa (vales)",Cuenta:"Vales de despensa"},{cta:"Vales de despensa"});
@@ -2233,6 +2242,7 @@ function revisarTicket(t){
     if(!$("#fDesc").value || F.ticket.tienda) $("#fDesc").value = F.ticket.tienda ? "Despensa "+F.ticket.tienda : "Despensa con vales";
     if(!$("#fCat").value){ $("#fCat").value=catPorTienda(F.ticket.tienda)||"Súper y despensa"; tipo(F.t,true); }
     if(!$("#fSub").value) $("#fSub").value="Despensa (vales)";
+    if(/chedraui/i.test(F.ticket.tienda||"")){ $("#fChed").checked=true; tipo(F.t,true); }
     box.remove(); pintarTicket(); toast("Ticket listo: revisa y guarda");
   };
 }
@@ -2267,7 +2277,7 @@ function openForm(m, lock){
   $("#fInvM").value = m.MovInversion || "Aportación";
   $("#fDesc").value = m.Descripcion || ""; $("#fSub").value = m.Subcategoria || ""; $("#fNota").value = m.Nota || "";
   $("#fMas").open = !!(m.Subcategoria||m.Nota) && !!F.edit;
-  $("#fKm").value = m.Km || ""; $("#fLt").value = m.Litros || ""; $("#fMsi").value = m.MesesMSI || ""; $("#fCFondo").checked = m.CubreFondo==="Sí"; $("#fProp").value = +m.Propina||""; $("#fEnv").value = +m.Envio||"";
+  $("#fKm").value = m.Km || ""; $("#fLt").value = m.Litros || ""; $("#fMsi").value = m.MesesMSI || ""; $("#fCFondo").checked = m.CubreFondo==="Sí"; $("#fProp").value = +m.Propina||""; $("#fEnv").value = +m.Envio||""; $("#fChed").checked = m.Chedraui==="Sí"; $("#fChedG").value = +m.MonGanado||""; $("#fChedU").value = +m.MonUsado||""; F.chedMan = !!(m.ID && m.Chedraui==="Sí");
   F.veh = m.Vehiculo || "";
   if($("#fPresInv")) $("#fPresInv").checked = m.Subcategoria===PRES_INV;
   F.cta = m.Tipo==="Pago tarjeta"&&m.Instrumento&&!m.Cuenta? INV_PRE+m.Instrumento : m.Cuenta !== undefined ? m.Cuenta : (F.t==="Gasto" ? (store("fc_lastCta")||"") : "");
@@ -2294,8 +2304,10 @@ function tipo(t, keep){
     msi: t==="Gasto" && (ctaTipo==="Crédito"||ctaTipo==="Departamental"),
     vales: t==="Gasto" && ctaTipo==="Vales",
     propina: t==="Gasto" && !!$("#fCat").value && ctaTipo!=="Vales",
+    ched: t==="Gasto" && (ctaTipo==="Vales" || /vales/i.test(cuenta) || /s[uú]per|despensa/i.test($("#fCat").value+" "+$("#fSub").value) || /chedraui/i.test($("#fDesc").value) || $("#fChed").checked),
     cfondo: t==="Gasto" && !!cuenta && ctaTipo!=="Vales" && ctaTipo!=="Fondo" && cuenta!==FONDO};
   $$("#sheet [data-for]").forEach(el=>el.classList.toggle("hide", !show[el.dataset.for]));
+  chedPaint();
   if(show.vales){ $("#valesSaldo").textContent="Saldo disponible en vales: "+mx2(valesSaldo()); }
   const L = {Gasto:["Pagado con",""], Ingreso:["","Entra a"], "Pago tarjeta":["Pagado desde","Tarjeta que pagas"], Transferencia:["Sale de","Llega a"], "Inversión":[$("#fInvM").value==="Retiro"?"Cuenta que recibe":"Sale de",""]}[t];
   if(L[0]) $("#fCtaL").textContent=L[0]; if(L[1]) $("#fDstL").textContent=L[1];
@@ -2501,6 +2513,88 @@ function denIcon(d){
   const bi=d>=1, k= d>=1? "" : `style="--k1:#c9ced6;--k2:#8d949e"`;
   return `<span class="coinw"><span class="coin ${bi?"bi":"sm"}" data-tap="${d}" ${k}>${denTxt(d)}</span></span>`;
 }
+/* ================= Monedero Chedraui ================= */
+const MON_REGLA={antes:2, despues:2, cada:200, da:10, txt:"del 13 al 17, y de 2 días antes del fin de mes al día 2"};
+/* Ventanas de promo: alrededor del 15 (13–17) y del último día del mes (último−2 … día 2 del siguiente) */
+function monVentanas(ym){ const z=n=>String(n).padStart(2,"0"), u=+finMes(ym).slice(8,10), n=addMonth(ym,1);
+  return [{ini:ym+"-13", fin:ym+"-17", q:"15"}, {ini:ym+"-"+z(u-MON_REGLA.antes), fin:n+"-"+z(MON_REGLA.despues), q:"fin"}]; }
+function monVentana(f){ f=String(f||"").slice(0,10); if(!f) return null; const ym=f.slice(0,7);
+  return [...monVentanas(addMonth(ym,-1)),...monVentanas(ym)].find(w=>f>=w.ini&&f<=w.fin)||null; }
+function monGana(fecha, monto){ return monVentana(fecha)? Math.floor((+monto||0)/MON_REGLA.cada+1e-9)*MON_REGLA.da : 0; }
+function monPromo(){ const h=S.hoy, ym=h.slice(0,7), w=monVentana(h);
+  if(w) return {on:true, ini:w.ini, fin:w.fin, dias:0};
+  const nx=[...monVentanas(ym),...monVentanas(addMonth(ym,1))].find(x=>x.ini>h); return {on:false, ini:nx.ini, fin:nx.fin, dias:daysBetween(h,nx.ini)}; }
+/* Movimientos del monedero en orden: saldos reales (hoja MONEDERO), usos/abonos sueltos y lo ganado/usado en tus gastos */
+function monEventos(skipID){
+  const E=[];
+  (S.d.monedero||[]).forEach(r=>{ if(!r.Fecha) return; E.push({f:String(r.Fecha).slice(0,10), k:r.Tipo||"Saldo", v:Math.round((+r.Monto||0)*100)/100, n:r.Nota||"", r}); });
+  S.movs.forEach(m=>{ if(m.Tipo!=="Gasto"||m.Chedraui!=="Sí"||m.ID===skipID) return;
+    if(+m.MonGanado>0) E.push({f:m.Fecha, k:"Ganado", v:+m.MonGanado, n:m.Descripcion||"Compra Chedraui", m});
+    if(+m.MonUsado>0) E.push({f:m.Fecha, k:"Usado", v:+m.MonUsado, n:m.Descripcion||"Compra Chedraui", m}); });
+  const ord={Ganado:0,Abono:0,Usado:1,Uso:1,Saldo:2};
+  E.sort((a,b)=>a.f<b.f?-1:a.f>b.f?1:(ord[a.k]-ord[b.k]));
+  let s=0, prevS=null; E.forEach(e=>{ const antes=s;
+    if(e.k==="Saldo"){ e.aj= prevS===null? null : Math.round((e.v-antes)*100)/100; s=e.v; prevS=e; }
+    else if(e.k==="Ganado"||e.k==="Abono") s+=e.v; else s-=e.v;
+    s=Math.round(s*100)/100; e.saldo=s; });
+  return E;
+}
+function monSaldo(skipID){ const E=monEventos(skipID); return E.length? E[E.length-1].saldo : 0; }
+function chedPaint(soloTxt){
+  const w=$("#fChedW"); if(!w) return; const on=$("#fChed").checked && !$("#fChed").closest("[data-for]").classList.contains("hide"); w.classList.toggle("hide",!on); if(!on) return;
+  const cta=$("#fCta").value||F.cta, vales= S.cta[cta]?.Tipo==="Vales" || /vales/i.test(cta), M=+$("#fMonto").value||0, f=$("#fFecha").value||S.hoy;
+  const g= vales? monGana(f,M) : 0;
+  if(!soloTxt && !F.chedMan) $("#fChedG").value = g||"";
+  const G=+$("#fChedG").value||0, U=+$("#fChedU").value||0, sa=monSaldo(F.edit&&F.edit.ID), wv=monVentana(f), dentro=!!wv;
+  const falta= vales&&dentro&&M>0? Math.round((MON_REGLA.cada-(M%MON_REGLA.cada))*100)/100 : 0;
+  const regla= !vales? "Solo las compras pagadas con vales generan monedero." : !dentro? `Fuera de promo (solo ${MON_REGLA.txt}): esta compra no genera monedero.` :
+    `Promo activa (${sDate(wv&&wv.ini)}–${sDate(wv&&wv.fin)}): ${mx2(M)} con vales → ${mx2(g)} al monedero ($10 por cada $200)${falta&&falta<MON_REGLA.cada? ` · con ${mx2(falta)} más ganabas otros $10`:""}.`;
+  $("#fChedTxt").innerHTML = `${esc(regla)}${G!==g&&F.chedMan? ` <b>Lo ajustaste a ${mx2(G)}.</b>`:""}<br>Monedero: ${mx2(sa)} → <b>${mx2(Math.round((sa+G-U)*100)/100)}</b>${U? " · lo que pagaste con monedero va aparte del monto y no cuenta como gasto":""}`;
+}
+function monForm(tipo, r){
+  const T={Uso:["💳 Pagué con mi monedero","¿Cuánto usaste?","Descuenta del saldo. Si fue en una compra que registras, mejor captúralo en el gasto (Compra en Chedraui → Pagué con monedero)."],
+    Saldo:["✏️ Capturar saldo real","Saldo que dice tu monedero","Desde esta fecha el saldo parte de este monto; la diferencia se muestra como ajuste."],
+    Abono:["➕ Me abonaron monedero","¿Cuánto te abonaron?","Para abonos que no vienen de una compra registrada en la app."]}[tipo];
+  ddSheet(r? "Editar · "+T[0].slice(2) : T[0], false, ()=>`
+    <div class="two"><div class="f"><label>Fecha</label><input id="mnF" type="date" value="${(r&&String(r.Fecha).slice(0,10))||S.hoy}"></div><div class="f"><label>${T[1]}</label><input id="mnM" inputmode="decimal" value="${r? +r.Monto : (tipo==="Saldo"? monSaldo():"")}" placeholder="$0"></div></div>
+    <div class="f"><label>Nota (opcional)</label><input id="mnN" value="${esc((r&&r.Nota)||"")}"></div>
+    <div class="small neg" id="mnE"></div>
+    <button type="button" class="btn primary" id="mnOk" style="width:100%;margin-top:8px">Guardar</button>
+    ${r? `<button type="button" class="btn" id="mnDel" style="width:100%;margin-top:8px;color:var(--neg)">🗑️ Eliminar</button>`:""}
+    <div class="small muted" style="margin-top:8px">${T[2]}</div>`, ()=>{}, null);
+  const pk=$("#pk"); moneyInput($("#mnM",pk));
+  $("#mnOk",pk).onclick=()=>{ const v=Math.round((parseFloat($("#mnM",pk).value)||0)*100)/100, f=$("#mnF",pk).value;
+    if(!f) return $("#mnE",pk).textContent="Falta la fecha."; if(tipo!=="Saldo"&&!(v>0)) return $("#mnE",pk).textContent="Escribe un monto mayor a cero."; if(tipo==="Saldo"&&!(v>=0)) return $("#mnE",pk).textContent="Escribe el saldo.";
+    const o={ID:r?r.ID:"", Fecha:f, Tipo:tipo, Monto:v, Nota:$("#mnN",pk).value.trim()}; $("#mnOk",pk).disabled=true;
+    api("saveMonedero",o).then(id=>{ o.ID=r?r.ID:id; const a=S.d.monedero=(S.d.monedero||[]); const i=a.findIndex(x=>x.ID===o.ID); if(i>=0) a[i]=o; else a.push(o); ddClose(); toast("Monedero: "+mx2(monSaldo())); render(); })
+      .catch(er=>{ $("#mnOk",pk).disabled=false; $("#mnE",pk).textContent="No se pudo guardar: "+(er.message||er)+(gsViejo()?" · Publica el nuevo Code.gs":""); }); };
+  if(r) $("#mnDel",pk).onclick=()=>{ const b=$("#mnDel",pk); if(!b.dataset.ok){ b.dataset.ok="1"; b.textContent="¿Seguro? Toca otra vez"; return; }
+    api("deleteMonedero",r.ID).then(()=>{ S.d.monedero=(S.d.monedero||[]).filter(x=>x.ID!==r.ID); ddClose(); toast("Registro eliminado"); render(); }).catch(er=>toast("No se pudo: "+(er.message||er))); };
+}
+function renderMonedero(el){
+  const E=monEventos(), sal=E.length? E[E.length-1].saldo:0, pr=monPromo(), y=S.hoy.slice(0,4);
+  const ulS=[...E].reverse().find(e=>e.k==="Saldo");
+  const ganY=E.filter(e=>e.f.startsWith(y)&&(e.k==="Ganado"||e.k==="Abono")).reduce((a,e)=>a+e.v,0), usoY=E.filter(e=>e.f.startsWith(y)&&(e.k==="Usado"||e.k==="Uso")).reduce((a,e)=>a+e.v,0);
+  const vPromo= pr.on? S.movs.filter(m=>m.Tipo==="Gasto"&&m.Chedraui==="Sí"&&m.Fecha>=pr.ini&&m.Fecha<=pr.fin&&pagoVales(m)) : [];
+  const gPromo=vPromo.reduce((a,m)=>a+(+m.MonGanado||0),0), cPromo=vPromo.reduce((a,m)=>a+m.Monto,0);
+  const sinGd= S.d.monedero===undefined;
+  const ICO={Saldo:"✏️",Ganado:"➕",Abono:"➕",Usado:"💳",Uso:"💳"}, TX={Saldo:"Saldo real",Ganado:"Ganado",Abono:"Abono",Usado:"Pagado con monedero",Uso:"Pagado con monedero"};
+  const filas=[...E].reverse().slice(0,60);
+  el.innerHTML=`${sinGd? `<div class="card" style="border-color:var(--warn)">⚠️ Pega y publica el nuevo <b>Code.gs</b> (nueva versión) para guardar tu monedero; ahí viene tu historial.</div>`:""}
+    <div class="card vl-card priv"><div class="vl-head"><div><div class="small muted">🟢 Saldo en tu monedero Chedraui</div><div class="aq-big">${mx2(sal)}</div></div><span class="vl-ico">🛒</span></div>
+      <span class="vl-chip">${pr.on? `🔥 Promo activa · ${pr.fin===S.hoy?"hoy es el último día":"hasta el "+sDate(pr.fin)}` : `📅 Próxima promo: ${sDate(pr.ini)} al ${sDate(pr.fin)} · en ${pr.dias} día${pr.dias===1?"":"s"}`}</span>
+      <div class="vl-kpis"><div><small>➕ Ganado en ${y}</small><b>${mx2(ganY)}</b></div><div><small>💳 Usado en ${y}</small><b>${mx2(usoY)}</b></div></div>
+      ${pr.on? `<div class="small" style="margin-top:4px">En esta promo: ${mx2(cPromo)} con vales → <b>${mx2(gPromo)}</b> ganados${cPromo%200? ` · con ${mx2(Math.round((200-cPromo%200)*100)/100)} más en una sola compra ganarías otros $10`:""}</div>`:""}
+      <div class="small muted">Promo: ${MON_REGLA.txt}. Por cada $200 de compra pagada con vales te abonan $10 (por compra).${ulS? ` Último saldo real: ${mx2(ulS.v)} el ${sDate(ulS.f)} ${ulS.f.slice(0,4)}.`:""}</div></div>
+    <div class="vl-acts"><button class="a2" id="mnCompra"><span>🛒</span>Compra en Chedraui</button><button class="a1" id="mnUso"><span>💳</span>Usé mi monedero</button></div>
+    <div class="chips" style="justify-content:center"><button class="chip" id="mnSaldo">✏️ Capturar saldo real</button><button class="chip" id="mnAbono">➕ Abono suelto</button></div>
+    <div class="card priv"><h2>📋 Movimientos del monedero</h2>${filas.length? filas.map((e,i)=>`<button type="button" class="mon-row" data-mn="${i}"><span>${ICO[e.k]||"•"}</span><span class="grow"><b>${TX[e.k]||e.k}</b><div class="small muted">${sDate(e.f)} ${e.f.slice(0,4)}${e.n? " · "+esc(e.n):""}</div>${e.k==="Saldo"&&e.aj? `<div class="small ${e.aj<0?"neg":"pos"}">Ajuste vs. la app ${e.aj>0?"+":""}${mx2(e.aj)}</div>`:""}</span><span class="r">${e.k==="Saldo"? `<b>${mx2(e.v)}</b>` : `<b class="${e.k==="Usado"||e.k==="Uso"?"neg":"pos"}">${e.k==="Usado"||e.k==="Uso"?"−":"+"}${mx2(e.v)}</b>`}<div class="small muted">saldo ${mx2(e.saldo)}</div></span></button>`).join("") : `<div class="empty">Aún no hay movimientos.</div>`}
+      <div class="small muted" style="margin-top:6px">El saldo parte del último saldo real que capturaste, suma lo ganado y resta lo que pagas con el monedero.</div></div>`;
+  $("#mnCompra").onclick=()=>{ openForm({Tipo:"Gasto",Categoria:"Súper y despensa",Subcategoria:"Despensa (vales)",Cuenta:"Vales de despensa",Descripcion:"Despensa Chedraui",Chedraui:"Sí"},{cta:"Vales de despensa"}); };
+  $("#mnUso").onclick=()=>monForm("Uso"); $("#mnSaldo").onclick=()=>monForm("Saldo"); $("#mnAbono").onclick=()=>monForm("Abono");
+  $$("[data-mn]",el).forEach(b=>b.onclick=()=>{ const e=filas[+b.dataset.mn]; if(e.m) openForm(e.m); else if(e.r) monForm(e.r.Tipo||"Saldo", e.r); });
+}
+
 function renderArqueo(el){
   const D=S.arq=S.arq||arqBorrador(), c=catorcenaActual(S.hoy), x=c? catRes(c) : null;
   const ef=Object.entries(saldosCuentas()).filter(([n])=>{ const k=S.cta[n]; return k&&k.Tipo==="Efectivo"; }).reduce((a,[,v])=>a+v,0);
@@ -2958,7 +3052,10 @@ function moneyInput(el){
   el.addEventListener("input",()=>{ const raw=d.get.call(el), f=fmt(raw); if(f!==raw){ const fromEnd=raw.length-(el.selectionEnd??raw.length); d.set.call(el,f); const pos=Math.max(1,f.length-fromEnd); try{ el.setSelectionRange(pos,pos); }catch(e){} } }, true);
   el.addEventListener("focus",()=>{ setTimeout(()=>{ try{ if(el.selectionStart!==el.selectionEnd) return; const n=d.get.call(el).length; el.setSelectionRange(n,n); }catch(e){} },0); });
 }
-["#fMonto","#fTenA","#fTenP","#fTenR","#fSepM","#fRepA","#fRepP","#fProp","#fEnv"].forEach(s=>moneyInput($(s)));
+["#fMonto","#fTenA","#fTenP","#fTenR","#fSepM","#fRepA","#fRepP","#fProp","#fEnv","#fChedG","#fChedU"].forEach(s=>moneyInput($(s)));
+$("#fChed").addEventListener("change",()=>{ F.chedMan=false; tipo(F.t,true); });
+$("#fChedG").addEventListener("input",()=>{ F.chedMan=true; chedPaint(true); }); $("#fChedU").addEventListener("input",()=>chedPaint(true));
+["#fMonto","#fFecha"].forEach(q=>$(q).addEventListener("input",()=>{ if(F.t==="Gasto") chedPaint(); })); $("#fDesc").addEventListener("input",()=>{ if(F.t==="Gasto"&&/chedraui/i.test($("#fDesc").value)&&$("#fChed").closest("[data-for]").classList.contains("hide")) tipo(F.t,true); }); $("#fFecha").addEventListener("change",()=>{ if(F.t==="Gasto") chedPaint(); });
 $("#fEnv").addEventListener("input",envTxt); $("#fMonto").addEventListener("input",envTxt); $("#fDesc").addEventListener("input",envVis);
 $$("[data-pp]").forEach(b=>b.onclick=()=>{ const M=+$("#fMonto").value||0; if(!M) return toast("Primero escribe el monto total."); $("#fProp").value= b.dataset.pp==="all"? M : Math.round(M*(+b.dataset.pp)/(100+(+b.dataset.pp))*100)/100; $("#fProp").dispatchEvent(new Event("input")); });
 const propTxt=()=>{ const M=+$("#fMonto").value||0, P=+$("#fProp").value||0, c=$("#fCat").value||"la categoría";
@@ -3440,6 +3537,9 @@ function submit(again){
     o.Categoria=v("#fCat"); o.Subcategoria=v("#fSub"); o.Cuenta=v("#fCta"); o.MesesMSI=$("#fMsi").closest("[data-for]").classList.contains("hide")?"":v("#fMsi"); o.Propina= !$("#fProp").closest("[data-for]").classList.contains("hide") && +$("#fProp").value>0? Math.round(+$("#fProp").value*100)/100 : "";
     if(o.Propina && o.Propina>o.Monto+0.001) return e.textContent="La propina no puede ser mayor que el monto total (el monto ya la incluye).";
     o.CubreFondo= !$("#fCFondo").closest("[data-for]").classList.contains("hide") && $("#fCFondo").checked? "Sí" : "";
+    { const ch=!$("#fChed").closest("[data-for]").classList.contains("hide") && $("#fChed").checked; const r2=x=>Math.round((parseFloat(x)||0)*100)/100;
+      o.Chedraui= ch? "Sí" : ""; o.MonGanado= ch? (r2($("#fChedG").value)||"") : ""; o.MonUsado= ch? (r2($("#fChedU").value)||"") : "";
+      if(ch && o.MonUsado && o.MonUsado>monSaldo(F.edit&&F.edit.ID)+0.004) return e.textContent="Tu monedero solo tiene "+mx2(monSaldo(F.edit&&F.edit.ID))+". Si es más, captura primero tu saldo real en Monedero Chedraui."; }
     if(!o.Categoria) return e.textContent="Elige una categoría.";
     if(!o.Cuenta) return e.textContent="Indica con qué se pagó.";
     if(S.autoCats.has(o.Categoria)){ o.Vehiculo=F.veh; o.Km=v("#fKm"); o.Litros=v("#fLt"); }
@@ -3500,7 +3600,7 @@ function submit(again){
   const p=pend().filter(x=>!(x.op==="save"&&x.o.ID===o.ID)); p.push({op:"save",o}); setPend(p);
   if(F.edit) toast("Actualizado: "+(o.Descripcion||t)+" "+mx2(o.Monto)); else { const oid=o.ID; toastAct("Guardado: "+(o.Descripcion||t)+" "+mx2(o.Monto),"Deshacer",()=>deshacerMovs([oid])); }
   flush();
-  if(again){ F.ticket=null; pintarTicket(); $("#fMonto").value=""; $("#fDesc").value=""; $("#fNota").value=""; $("#fKm").value=""; $("#fLt").value=""; e.textContent=""; F.edit=null; tipo(t,true); $("#fMonto").focus(); }
+  if(again){ F.ticket=null; pintarTicket(); $("#fMonto").value=""; $("#fDesc").value=""; $("#fNota").value=""; $("#fKm").value=""; $("#fLt").value=""; $("#fChedG").value=""; $("#fChedU").value=""; F.chedMan=false; e.textContent=""; F.edit=null; tipo(t,true); $("#fMonto").focus(); }
   else closeForm();
   render();
 }
@@ -3583,7 +3683,7 @@ function insForm(nombre){
 }
 
 /* ================= Mejoras: avisos, dinero, cuadre, revisión, recurrentes, deshacer ================= */
-const GS_REQ="2026.11.28";
+const GS_REQ="2026.11.29";
 function gsViejo(){ return S.d && String(S.d.gsVersion||"") < GS_REQ; }
 function toastAct(msg,label,fn,ms){ const t=$("#toast"); t.innerHTML=`<span>${esc(msg)}</span><button class="tb" type="button">${esc(label)}</button>`; t.classList.add("on","act");
   $(".tb",t).onclick=()=>{ t.classList.remove("on","act"); fn(); }; clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("on","act"), ms||6000); }
@@ -3638,6 +3738,7 @@ function avisos(){
   plzActivas().forEach(p=>{ const d=plzFaltan(p); if(d<=7) L.push({c:d<0?"bad":"warn",ic:"⏳",t: d<0? `Venció tu inversión en ${p.Instrumento}` : d===0? `Hoy vence tu inversión en ${p.Instrumento}` : `Tu inversión en ${p.Instrumento} vence en ${d} día${d===1?"":"s"}`,
     s:`${mx2(p.Monto)} al ${p.Tasa}% · registra el rendimiento real y reinvierte`,a:"plz:"+p.ID}); });
   { const ct=b[CAJA_T]||0; if(S.cta[CAJA_T]&&ct>=1) L.push({c:"warn",ic:"🚚",t:`Tienes ${mx2(ct)} del Tenate sin invertir`,s:"Está en "+CAJA_T+". Pásalo a una inversión para que se refleje en su saldo.",a:"tenmov"}); }
+  { const pr=monPromo(); if(pr.on||pr.dias===1) L.push({c:"",ic:"🟢",t: pr.on? `Promo monedero Chedraui: ${pr.fin===S.hoy?"hoy es el último día":"hasta el "+sDate(pr.fin)}` : "Mañana empieza la promo del monedero Chedraui",s:`Cada $200 con vales = $10 al monedero · llevas ${mx2(monSaldo())}`,a:"sub:monedero"}); }
   recurrentes().slice(0,3).forEach(r=>L.push({c:"",ic:ddIco(r.m.Categoria||r.m.Descripcion),t:`¿Ya registraste ${r.m.Descripcion} este mes?`,s:`Lo registras cada mes cerca del día ${r.dia} · último ${mx2(r.m.Monto)}`,a:"rec:"+r.k}));
   return L;
 }
@@ -3809,7 +3910,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.11.28-81";
+const APP_BUILD="2026.11.29-83";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
