@@ -1054,13 +1054,16 @@ function syncBadge(){ S.pendSet=pendIds(); const n=pend().length; const s=$("#sy
 function applyPending(){ for(const p of pend()){ if(p.op==="save"){ const i=S.movs.findIndex(m=>m.ID===p.o.ID); const o=Object.assign({},p.o,{Monto:+p.o.Monto}); if(i>=0) S.movs[i]=o; else S.movs.push(o); } else if(p.op==="del"){ S.movs=S.movs.filter(m=>m.ID!==p.id); } } }
 let flushing=false;
 async function flush(){
-  if(flushing) return; flushing=true;
+  if(flushing) return; flushing=true; let nuevasCols=false;
   try{
     let p=pend();
     while(p.length){
       const it=p[0];
       try{
-        if(it.op==="save"){ const row=await api("saveMov", it.o); const o=rowToObj(row); const i=S.movs.findIndex(m=>m.ID===o.ID); if(i>=0) S.movs[i]=o; }
+        if(it.op==="save"){ const row=await api("saveMov", it.o); const o=rowToObj(row); const H=S.d.movH||[];
+          /* columnas nuevas (p. ej. Chedraui, MonGanado): la hoja las acaba de crear y aún no están en movH; se conservan y se recargan los encabezados */
+          Object.keys(it.o).forEach(k=>{ if(!H.includes(k)) o[k]=it.o[k]; }); if(Array.isArray(row)&&row.length>H.length) nuevasCols=true;
+          const i=S.movs.findIndex(m=>m.ID===o.ID); if(i>=0) S.movs[i]=o; }
         else await api("deleteMov", it.id);
       }catch(e){
         const msg=String(e&&e.message||e);
@@ -1068,7 +1071,7 @@ async function flush(){
       }
       p=pend(); p.shift(); setPend(p);
     }
-  } finally { flushing=false; sortMovs(); syncBadge(); render(); }
+  } finally { flushing=false; sortMovs(); syncBadge(); render(); if(nuevasCols) setTimeout(()=>recargarSilencioso(),300); }
 }
 window.addEventListener("online", flush);
 
@@ -3910,7 +3913,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.11.29-83";
+const APP_BUILD="2026.11.29-84";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
