@@ -1360,6 +1360,9 @@ function saldosInversion(){
     const esEG = i===efGuard();
     S.movs.forEach(m=>{ if(m.Tipo==="Pago tarjeta"&&m.Instrumento===i.Instrumento&&!m.Cuenta){ if(m.Fecha<desde||(m.Fecha===desde&&!incluyeDia)) return; s-=m.Monto; flujo-=m.Monto; return; }
       if(esEG && gastoDeGuardado(m)){ if(m.Fecha<desde||(m.Fecha===desde&&!incluyeDia)) return; s-=m.Monto; flujo-=m.Monto; return; }
+      /* Dinero que entra o sale de "Efectivo guardado" (cuenta Ahorro) desde otras inversiones o cuentas: p. ej. retiro de Nu → Efectivo guardado */
+      if(esEG && !S.cta[AHORRO] && m.Instrumento!==i.Instrumento && m.Tipo!=="Gasto"){ const v=effects(m).filter(e=>e[0]===AHORRO).reduce((a,e)=>a+e[1],0);
+        if(v){ if(m.Fecha<desde||(m.Fecha===desde&&!incluyeDia)) return; s+=v; flujo+=v; return; } }
       const dir=m.Tipo==="Ingreso"&&esInvDirecto(m); if((m.Tipo!=="Inversión"&&!dir)||m.Instrumento!==i.Instrumento||m.Fecha<desde||(m.Fecha===desde&&!incluyeDia)) return;
       if(m.Tipo==="Inversión"&&/Automático por ingreso/.test(m.Nota||"")) return; const v=m.MovInversion==="Retiro"?-m.Monto:m.Monto; s+=v; flujo+=v; });
     // inversiones a plazo activas: el rendimiento neto (sin ISR) se va sumando día con día; si hay saldo real capturado, solo lo posterior
@@ -3928,7 +3931,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.05-85";
+const APP_BUILD="2026.12.05-86";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
