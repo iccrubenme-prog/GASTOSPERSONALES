@@ -426,6 +426,10 @@ details.mas .f{margin-top:6px}
 .iv-top{display:flex;align-items:center;gap:12px}
 .iv-logo{width:48px;height:48px;border-radius:15px;flex:none;display:grid;place-items:center;color:#fff;font-weight:800;font-size:16px;position:relative;overflow:hidden;
   background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:0 4px 10px color-mix(in srgb,var(--c2) 45%,transparent)}
+.mk-on>.mk-fb{display:none} .mk-hd{position:absolute;top:12px;right:12px;width:40px;height:40px;border-radius:11px;padding:4px;box-shadow:0 2px 8px rgb(0 0 0 / .25)} .mk{display:block;object-fit:contain;background:#fff}
+.dd-card.mk-on,.acc-h .dd-card.mk-on{background:#fff;box-shadow:0 0 0 1px var(--line),0 2px 6px -2px rgba(0,0,0,.25)} .dd-card .mk{width:24px;height:24px;border-radius:5px}
+.cp-ico.mk-on{background:#fff;overflow:hidden} .cp-ico .mk{width:24px;height:24px;border-radius:6px}
+.iv-logo.mk-on{background:#fff!important;box-shadow:0 0 0 1px rgb(0 0 0 / .06)} .iv-logo .mk{width:36px;height:36px;border-radius:9px;position:relative;z-index:1}
 .iv-logo::after{content:"";position:absolute;top:0;bottom:0;width:18px;left:-26px;background:linear-gradient(90deg,transparent,rgb(255 255 255 / .45),transparent);transform:skewX(-20deg);animation:ivShine 3.6s ease-in-out infinite}
 @keyframes ivShine{0%,60%{left:-26px}100%{left:60px}}
 .iv-name{font-weight:800;font-size:16px}
@@ -1903,7 +1907,7 @@ function renderSub(){
         const util = cr&&lim? `<div class="track"><div class="fill ${deuda>lim*.85?"over":deuda>lim*.6?"warn":""}" style="width:${Math.min(100,deuda/lim*100)}%"></div></div>`:"";
         const tpc= cr? cicloTC(c) : null;
         const fechas = (tpc? `<div class="small" style="margin:4px 0"><b class="${tpc.pago!=null&&tpc.pago<0.5?"pos":"neg"}">${esc(txtPagoTC(c))}</b>${tpc.pago!=null&&deuda-tpc.pago>=1? `<div class="small muted">El resto (${mx2(deuda-tpc.pago)}) es de compras después del corte o meses sin intereses por venir.</div>`:""}</div>`:"")+(cr&&(c.DiaCorte||c.DiaPago)? `<div class="small muted">${c.DiaCorte? "✂️ Corte "+prox(c.DiaCorte):""}${c.DiaCorte&&c.DiaPago?" · ":""}${c.DiaPago? "📅 Pagar antes del "+prox(c.DiaPago):""}</div>`:"");
-        return `<div class="acc"><div class="acc-h"><span class="dd-card" style="--c1:${c1};--c2:${c2}">${CP_ICO[t]||"💳"}</span><span class="grow"><b>${esc(n===AHORRO? "Efectivo guardado" : n)}</b><div class="small muted">${esc(TIPO_TXT[t]||t)}</div></span>${cr? "" : ""}</div>
+        return `<div class="acc"><div class="acc-h"><span class="dd-card ${marcaDom(n)?"mk-on":""}" style="--c1:${c1};--c2:${c2}">${marcaBox(n,CP_ICO[t]||"💳")}</span><span class="grow"><b>${esc(n===AHORRO? "Efectivo guardado" : n)}</b><div class="small muted">${esc(TIPO_TXT[t]||t)}</div></span>${cr? "" : ""}</div>
           <div class="acc-k">${kpi}</div>${util}
           ${cr&&lim? `<div class="small muted">Gastado ${esc(pl.toLowerCase())}: <b>${mx(gp)}</b></div>`:""}${fechas}
           ${msiPend[n]? `<div class="small warn">Meses sin intereses por pagar: ${mx(msiPend[n])}</div>`:""}
@@ -1969,7 +1973,7 @@ function renderSub(){
           const tasas=multi? g.L.map(r=>+r.i.TasaAnual).filter(Boolean) : [];
           const tag= multi? `${g.L.length} inversiones${tasas.length? " · "+tasas.map(t=>t+"%").join(" / "):""}` : `${esc(r0.i.Tipo)}${+r0.i.TasaAnual? " · "+r0.i.TasaAnual+"%":""}`;
           return `<div class="card iv-card priv" style="--c1:${c1};--c2:${c2};animation-delay:${Math.min(i,6)*.05}s">
-          <div class="iv-top" data-ivtog><span class="iv-logo">${n==="Efectivo guardado"? "💵" : esc(ini(n))}</span>
+          <div class="iv-top" data-ivtog><span class="iv-logo ${n!=="Efectivo guardado"&&marcaDom(n)?"mk-on":""}">${n==="Efectivo guardado"? "💵" : marcaBox(n,esc(ini(n)))}</span>
             <span class="grow" style="flex:1;min-width:0"><div class="iv-name">${esc(n)}</div><div><span class="iv-tag" style="margin-left:0">${tag}</span> <span class="iv-hint">Opciones <i>⌄</i></span></div></span>
             <span><div class="iv-sal">${mx2(g.t)}</div><div class="iv-pct">${T? (g.t/T*100).toFixed(1):0}% del total</div></span></div>
           <div class="iv-track"><i style="width:${T? Math.max(1,g.t/T*100):0}%"></i></div>
@@ -2355,6 +2359,17 @@ const INS_COL=[[/stori/i,"#7b4dff","#3b1aa8"],[/finsus/i,"#13a5c9","#0a5a73"],[/
 function insCol(n,i){ for(const [re,a,b] of INS_COL) if(re.test(n)) return [a,b]; return cpCol(n,i); }
 const CP_COL=[[/banamex/i,"#d4243a","#7a0f1f"],[/^nu\b/i,"#9b3df0","#4b0d8c"],[/klar/i,"#3a3d4a","#111219"],[/liverpool|f[aá]bricas/i,"#ee3a9a","#8e0f57"],
  [/palacio/i,"#5b5548","#1d1a14"],[/sears/i,"#1f7fd1","#0b3f73"],[/vales/i,"#27a86a","#0d5c37"],[/tenate/i,"#f08a24","#9a4a05"],[/^ahorro$/i,"#d9467a","#7d1740"],[/finsus|klar|nu\b|stori|didi|ual[aá]|mercado|cetes|gbm|supertasas|kubo/i,"#3b82c4","#173f6b"],[/fondo/i,"#e0a43a","#8a5a0c"],[/efectivo/i,"#3fae7c","#1b6b49"]];
+/* ===== Logos oficiales: se usa el ícono que publica el propio sitio de cada institución ===== */
+const MARCAS=[[/^nu\b|\bnu\s|nubank/i,"nu.com.mx"],[/stor[iy]/i,"storicard.com"],[/klar/i,"klar.mx"],[/finsus/i,"finsus.mx"],[/mercado\s*pago|^mercado/i,"mercadopago.com.mx"],
+ [/didi/i,"didi.com.mx"],[/ual[aá]/i,"uala.mx"],[/banamex|citi/i,"banamex.com"],[/cetes/i,"cetesdirecto.com"],[/gbm/i,"gbm.com"],[/liverpool/i,"liverpool.com.mx"],
+ [/f[aá]bricas/i,"fabricasdefrancia.com.mx"],[/palacio/i,"elpalaciodehierro.com"],[/sears/i,"sears.com.mx"],[/supertasas/i,"supertasas.com"],[/kubo/i,"kubofinanciero.com"],
+ [/bbva|bancomer/i,"bbva.mx"],[/santander/i,"santander.com.mx"],[/banorte/i,"banorte.com"],[/hsbc/i,"hsbc.com.mx"],[/\bhey\b/i,"heybanco.com"],[/scotia/i,"scotiabank.com.mx"],
+ [/azteca/i,"bancoazteca.com.mx"],[/coppel/i,"coppel.com"],[/spin/i,"spinbyoxxo.com.mx"],[/openbank/i,"openbank.mx"],[/inbursa/i,"inbursa.com"],[/amex|american express/i,"americanexpress.com"],
+ [/rappi/i,"rappicard.mx"],[/chedraui/i,"chedraui.com.mx"],[/plata\b/i,"plata.com.mx"],[/vexi/i,"vexi.mx"],[/bitso/i,"bitso.com"],[/costco/i,"costco.com.mx"]];
+function marcaDom(n){ n=String(n||"").replace(/^Inversión:\s*/i,""); const c=S.cta&&S.cta[n]; if(c&&c.Web) return String(c.Web).replace(/^https?:\/\//,"").replace(/\/.*$/,"");
+  for(const [re,d] of MARCAS) if(re.test(n)) return d; return ""; }
+function marcaImg(n,cls){ const d=marcaDom(n); return d? `<img class="mk ${cls||""}" alt="" loading="lazy" referrerpolicy="no-referrer" src="https://www.google.com/s2/favicons?domain=${d}&sz=128" onerror="this.parentNode&&this.parentNode.classList.remove('mk-on');this.remove()">` : ""; }
+function marcaBox(n,fallback){ const im=marcaImg(n); return im? im+`<span class="mk-fb">${fallback}</span>` : fallback; }
 const CP_ICO={"Ahorro":"🐷","Inversión":"📈","Tenate":"🚚","Débito":"🏦","Crédito":"💳","Departamental":"🛍️","Vales":"🧺","Fondo":"🐷","Efectivo":"💵"};
 function cpCol(n,i){ for(const [re,a,b] of CP_COL) if(re.test(n)) return [a,b]; const p=[["#4f5bd5","#232a7a"],["#e0703a","#8a3410"],["#2a9bb0","#10525e"]]; return p[i%p.length]; }
 /* ===== Listas desplegables con estilo ===== */
@@ -2432,7 +2447,7 @@ function cardsHTML(sel){
       const n=o.value||o.textContent, lab=n===AHORRO? "Efectivo guardado" : o.textContent, c=S.cta[n]||{}, t=c.Tipo||g.label, [c1,c2]=cpCol(lab,i++), s=sal[n]||0;
       const sub=esc(ctaSub(n,t));
       return `<button type="button" class="cp ${n===v?"on":""} ${ops.length===1?"wide":""}" data-cp="${esc(n)}" style="--c1:${c1};--c2:${c2}">
-        <div class="cp-top"><span class="cp-ico">${CP_ICO[t]||"💳"}</span><span class="cp-chk">${n===v?"✓":""}</span></div>
+        <div class="cp-top"><span class="cp-ico ${marcaDom(lab)?"mk-on":""}">${marcaBox(lab,CP_ICO[t]||"💳")}</span><span class="cp-chk">${n===v?"✓":""}</span></div>
         <div><div class="cp-n">${esc(lab)}</div><div class="cp-s">${sub}</div></div></button>`;
     }).join("")+`</div>`;
   }).join("")+'</div>';
@@ -2443,7 +2458,7 @@ function cardTrigger(sel){
   let sal={}; try{ sal=saldosCuentas(); }catch(e){}
   const all=[...sel.options].filter(x=>x.value), idx=all.indexOf(o), c=S.cta[n]||{}, t=c.Tipo||(String(n).startsWith(INV_PRE)?"Inversión":""), lab=n===AHORRO? "Efectivo guardado" : o.textContent, [c1,c2]=cpCol(lab,idx), s=sal[n]||0;
   const sub=esc(ctaSub(n,t));
-  return `<span class="dd-card" style="--c1:${c1};--c2:${c2}">${CP_ICO[t]||"💳"}</span><span class="dd-l">${esc(lab)}<small>${sub}</small></span>`+CHEV;
+  return `<span class="dd-card ${marcaDom(lab)?"mk-on":""}" style="--c1:${c1};--c2:${c2}">${marcaBox(lab,CP_ICO[t]||"💳")}</span><span class="dd-l">${esc(lab)}<small>${sub}</small></span>`+CHEV;
 }
 function renderPick(id){
   const sel=$(id); if(!sel) return;
@@ -2708,7 +2723,7 @@ function renderCtaDet(el){
       <div class="small" id="cdDif"></div>
       <button class="btn sm hide" id="cdFijar" style="margin-top:8px">✅ Fijar mi deuda en este monto</button>
       <div class="small muted">Si no cuadra, revisa la lista de compras de este periodo contra los movimientos de tu app: ahí aparece lo que falta o sobra.</div></div>` : "";
-  el.innerHTML=`<div class="card" style="background:linear-gradient(135deg,${c1},${c2});color:#fff">
+  el.innerHTML=`<div class="card" style="background:linear-gradient(135deg,${c1},${c2});color:#fff;position:relative">${marcaImg(n,"mk-hd")}
       <div class="small" style="opacity:.85">${esc(TIPO_TXT[t]||t)} · ${esc(lab)}</div>
       <div class="small" style="opacity:.85;margin-top:8px">Gastaste con ${esc(n===AHORRO?"Efectivo guardado":n)}</div>
       <div class="big">${mx2(T)}</div>
@@ -2867,7 +2882,7 @@ function TENATE(){ return S.fuentes.find(esTenate)||"El Tenate (reparto)"; }
 /* ===== Repartir un ingreso en varias cuentas ===== */
 function splitPaint(){
   const box=$("#fSplitRows"); if(!box) return;
-  box.innerHTML=F.split.map((r,i)=>`<div class="split-r"><button type="button" class="dd" data-si="${i}">${r.c? (()=>{ const t=(S.cta[r.c]||{}).Tipo, [c1,c2]=cpCol(r.c,i); const inv=String(r.c).startsWith(INV_PRE), lb=inv? r.c.slice(INV_PRE.length) : r.c; return `<span class="dd-card" style="--c1:${c1};--c2:${c2}">${inv?"📈":(CP_ICO[t]||"💳")}</span><span class="dd-l">${esc(lb)}</span>`; })() : `<span class="dd-l ph">Elige cuenta</span>`}${CHEV}</button>
+  box.innerHTML=F.split.map((r,i)=>`<div class="split-r"><button type="button" class="dd" data-si="${i}">${r.c? (()=>{ const t=(S.cta[r.c]||{}).Tipo, [c1,c2]=cpCol(r.c,i); const inv=String(r.c).startsWith(INV_PRE), lb=inv? r.c.slice(INV_PRE.length) : r.c; return `<span class="dd-card ${marcaDom(lb)?"mk-on":""}" style="--c1:${c1};--c2:${c2}">${marcaBox(lb,inv?"📈":(CP_ICO[t]||"💳"))}</span><span class="dd-l">${esc(lb)}</span>`; })() : `<span class="dd-l ph">Elige cuenta</span>`}${CHEV}</button>
     <input type="number" inputmode="decimal" step="0.01" min="0" placeholder="$0" value="${r.m}" data-sm="${i}">${F.split.length>2? `<button type="button" class="split-x" data-sx="${i}" aria-label="Quitar">✕</button>`:"<span></span>"}</div>${F.t==="Ingreso"&&$("#fFuente").value===NOMINA&&String(r.c).startsWith(INV_PRE)? `<div class="split-p"><button type="button" class="chip ${r.p?"":"on"}" data-sp="${i}" data-v="0">🐷 Es ahorro</button><button type="button" class="chip ${r.p?"on":""}" data-sp="${i}" data-v="1">🛒 Es presupuesto (lo guardo aquí)</button></div>`:""}`).join("");
   $$("[data-sp]",box).forEach(bn=>bn.onclick=()=>{ F.split[+bn.dataset.sp].p= bn.dataset.v==="1"; splitPaint(); });
   $$("[data-si]",box).forEach(bn=>bn.onclick=()=>{ const i=+bn.dataset.si, sel=document.createElement("select"); sel.innerHTML=ctaOpts(ingTipos(),F.split[i].c)+insOpts(F.split[i].c);
@@ -3913,7 +3928,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.11.29-84";
+const APP_BUILD="2026.12.05-85";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
