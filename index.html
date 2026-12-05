@@ -1349,24 +1349,31 @@ function msiEstado(x){
   return {restan:meses-pagados, pend:(meses-pagados)*men, pagados, fechas:F.map((fe,i)=>({fe,ok:est[i]})), venc, prox};
 }
 function msiActivas(){ return (S.d.msi||[]).map(x=>Object.assign({},x,msiEstado(x))).filter(x=>x.restan>0); }
+function movT(m){ const x=/^M([0-9A-Z]{8})/.exec(String(m.ID||"")); const t=x? parseInt(x[1],36) : 0; return t>1.5e12&&t<4e12? t : 0; }
+function notaFoto(){ return "Actualizado desde la app · t="+Date.now(); }
 function saldosInversion(){
   const out={};
   for(const i of S.ins){
-    const snaps=S.d.saldosInv.filter(s=>s.Instrumento===i.Instrumento).sort((a,b)=>a.Fecha<b.Fecha?-1:1);
+    const snaps=S.d.saldosInv.map((s,k)=>[s,k]).filter(([s])=>s.Instrumento===i.Instrumento).sort((a,b)=>a[0].Fecha<b[0].Fecha?-1:a[0].Fecha>b[0].Fecha?1:a[1]-b[1]).map(x=>x[0]);
     const last=snaps[snaps.length-1];
     const desde=last?last.Fecha:"0000";
     let s=last?+last.Saldo:0, flujo=0;
     const incluyeDia = last && !/app/i.test(String(last.Nota||""));
+    /* Mismo día que el saldo real: si la foto trae hora (t=…), solo cuentan los movimientos registrados DESPUÉS de capturarla
+       (ej. capturas el saldo de Nu en la mañana y luego retiras: el retiro sí se descuenta) */
+    const tS = last ? +((String(last.Nota||"").match(/t=(\d{12,})/)||[])[1]||0) : 0;
+    const yaEnFoto = m => m.Fecha<desde || (m.Fecha===desde && (tS? !(movT(m)>tS) : !incluyeDia));
     const esEG = i===efGuard();
-    S.movs.forEach(m=>{ if(m.Tipo==="Pago tarjeta"&&m.Instrumento===i.Instrumento&&!m.Cuenta){ if(m.Fecha<desde||(m.Fecha===desde&&!incluyeDia)) return; s-=m.Monto; flujo-=m.Monto; return; }
-      if(esEG && gastoDeGuardado(m)){ if(m.Fecha<desde||(m.Fecha===desde&&!incluyeDia)) return; s-=m.Monto; flujo-=m.Monto; return; }
+    S.movs.forEach(m=>{ if(m.Tipo==="Pago tarjeta"&&m.Instrumento===i.Instrumento&&!m.Cuenta){ if(yaEnFoto(m)) return; s-=m.Monto; flujo-=m.Monto; return; }
+      if(esEG && gastoDeGuardado(m)){ if(yaEnFoto(m)) return; s-=m.Monto; flujo-=m.Monto; return; }
       /* Dinero que entra o sale de "Efectivo guardado" (cuenta Ahorro) desde otras inversiones o cuentas: p. ej. retiro de Nu → Efectivo guardado */
       if(esEG && !S.cta[AHORRO] && m.Instrumento!==i.Instrumento && m.Tipo!=="Gasto"){ const v=effects(m).filter(e=>e[0]===AHORRO).reduce((a,e)=>a+e[1],0);
-        if(v){ if(m.Fecha<desde||(m.Fecha===desde&&!incluyeDia)) return; s+=v; flujo+=v; return; } }
-      const dir=m.Tipo==="Ingreso"&&esInvDirecto(m); if((m.Tipo!=="Inversión"&&!dir)||m.Instrumento!==i.Instrumento||m.Fecha<desde||(m.Fecha===desde&&!incluyeDia)) return;
+        if(v){ if(yaEnFoto(m)) return; s+=v; flujo+=v; return; } }
+      const dir=m.Tipo==="Ingreso"&&esInvDirecto(m); if((m.Tipo!=="Inversión"&&!dir)||m.Instrumento!==i.Instrumento||yaEnFoto(m)) return;
       if(m.Tipo==="Inversión"&&/Automático por ingreso/.test(m.Nota||"")) return; const v=m.MovInversion==="Retiro"?-m.Monto:m.Monto; s+=v; flujo+=v; });
-    // inversiones a plazo activas: el rendimiento neto (sin ISR) se va sumando día con día; si hay saldo real capturado, solo lo posterior
-    out[i.Instrumento]={i, saldo:s, foto:last, flujo, snaps};
+    // Efectivo guardado = efectivo de la inversión + lo que hay en la cuenta "Ahorro" (retiros de Nu, etc.): el mismo total que en Tarjetas y cuentas
+    let ctaAh=0; if(esEG && S.cta[AHORRO]){ ctaAh=Math.round((saldosCuentas()[AHORRO]||0)*100)/100; s+=ctaAh; }
+    out[i.Instrumento]={i, saldo:s, foto:last, flujo, snaps, ctaAh};
   }
   return out;
 }
@@ -1968,7 +1975,7 @@ function renderSub(){
         const grupos=[...G.entries()].map(([k,L])=>({k,L:L.sort((a,b)=>b.saldo-a.saldo),t:L.reduce((a,r)=>a+r.saldo,0)})).filter(g=>g.L.length>1||Math.abs(g.t)>=0.005).sort((a,b)=>b.t-a.t);
         const more=r=>{ const n=r.i.Instrumento, dias=r.foto? daysBetween(r.foto.Fecha,S.hoy) : null, ry=sum(S.movs.filter(m=>rend(m)&&m.Instrumento===n));
           return `<div class="iv-chips">${r.foto? `<span class="iv-chip ${dias>30?"warn":""}">🏦 Saldo real ${sDate(r.foto.Fecha)}: ${mx2(r.foto.Saldo)}${dias>30? " · hace "+dias+" días":""}</span>`:`<span class="iv-chip warn">Sin saldo real capturado</span>`}
-            ${r.flujo? `<span class="iv-chip">↕️ Después: ${r.flujo>0?"+":""}${mx2(r.flujo)}</span>`:""}${ry? `<span class="iv-chip pos">✨ +${mx2(ry)} en ${y}</span>`:""}</div>
+            ${r.flujo? `<span class="iv-chip">↕️ Después: ${r.flujo>0?"+":""}${mx2(r.flujo)}</span>`:""}${r.ctaAh? `<span class="iv-chip">💵 En cuenta Ahorro: ${r.ctaAh>0?"+":""}${mx2(r.ctaAh)}</span>`:""}${ry? `<span class="iv-chip pos">✨ +${mx2(ry)} en ${y}</span>`:""}</div>
           <div class="iv-acts"><button data-iv="Aportación" data-n="${esc(n)}"><span>⬆️</span>Aportar</button><button data-iv="Rendimiento" data-n="${esc(n)}"><span>✨</span>Rendimiento</button><button data-iv="Retiro" data-n="${esc(n)}"><span>⬇️</span>Retirar</button><button data-ivupd="${esc(n)}"><span>🔄</span>Saldo real</button></div>
           <div class="iv-upd hide" data-updrow="${esc(n)}"><input class="search" style="padding:8px 10px" type="number" inputmode="decimal" placeholder="Saldo que ves hoy en ${esc(n)}" data-sal="${esc(n)}" aria-label="Saldo real ${esc(n)}"><button class="btn sm primary" data-salbtn="${esc(n)}">Guardar</button></div>
           <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px"><button class="btn sm" data-insact="${esc(n)}">📋 Movimientos</button><button class="btn sm" data-insed="${esc(n)}">⚙️ Editar</button><button class="btn sm" data-insdel="${esc(n)}" style="color:var(--neg)">🗑️ Eliminar</button></div>`; };
@@ -2002,10 +2009,10 @@ function renderSub(){
     $$("[data-ivupd]",el).forEach(b=>b.onclick=()=>{ const r=$(`[data-updrow="${CSS.escape(b.dataset.ivupd)}"]`,el); r.classList.toggle("hide"); if(!r.classList.contains("hide")) $("input",r).focus(); });
     $$("[data-sal]",el).forEach(i=>moneyInput(i));
     $$("[data-salbtn]",el).forEach(b=>b.onclick=()=>{
-      const ins=b.dataset.salbtn, inp=$(`[data-sal="${CSS.escape(ins)}"]`,el), v=parseFloat(inp.value);
+      const ins=b.dataset.salbtn, inp=$(`[data-sal="${CSS.escape(ins)}"]`,el); let v=parseFloat(inp.value);
       if(isNaN(v)) return toast("Escribe el saldo que ves en la app del banco o SOFIPO.");
       b.disabled=true;
-      api("addSaldoInversion",{Fecha:S.hoy,Instrumento:ins,Saldo:v}).then(()=>{ S.d.saldosInv.push({Fecha:S.hoy,Instrumento:ins,Saldo:v,Nota:"app"}); toast("Saldo de "+ins+" actualizado"); renderSub(); })
+      const eg=efGuard(), ah=eg&&eg.Instrumento===ins&&S.cta[AHORRO]? Math.round((saldosCuentas()[AHORRO]||0)*100)/100 : 0; const nf=notaFoto()+(ah? " · cuenta Ahorro "+ah : ""); v=Math.round((v-ah)*100)/100; api("addSaldoInversion",{Fecha:S.hoy,Instrumento:ins,Saldo:v,Nota:nf}).then(()=>{ S.d.saldosInv.push({Fecha:S.hoy,Instrumento:ins,Saldo:v,Nota:nf}); toast("Saldo de "+ins+" actualizado"); renderSub(); })
         .catch(e=>{ b.disabled=false; toast("No se guardó: "+(e.message||e)); });
     });
   }
@@ -3259,10 +3266,10 @@ function nomSplitAuto(){
   nomSplitCalc();
 }
 function ahorroEfectivo(){ return Object.values(saldosInversion()).filter(r=>r.i.Tipo==="Efectivo").reduce((a,r)=>a+r.saldo,0); }
-function saldoAhorroCta(){ return (S.cta[AHORRO]? (saldosCuentas()[AHORRO]||0) : 0) + ahorroEfectivo(); }
+function saldoAhorroCta(){ return (S.cta[AHORRO]&&!efGuard()? (saldosCuentas()[AHORRO]||0) : 0) + ahorroEfectivo(); }
 function moverAInversion(pre,amt){
   const si=saldosInversion(), ori=Object.values(si).filter(r=>r.i.Tipo==="Efectivo"&&r.saldo>0).map(r=>({k:"INS:"+r.i.Instrumento,l:r.i.Instrumento,v:r.saldo}));
-  if(S.cta[AHORRO]){ const v=saldosCuentas()[AHORRO]||0; if(v>0) ori.push({k:"CTA:"+AHORRO,l:"Cuenta Ahorro",v}); }
+  if(S.cta[AHORRO]&&!efGuard()){ const v=saldosCuentas()[AHORRO]||0; if(v>0) ori.push({k:"CTA:"+AHORRO,l:"Cuenta Ahorro",v}); }
   if(S.cta[CAJA_T]){ const v=saldosCuentas()[CAJA_T]||0; if(v>=0.01) ori.push({k:"CTA:"+CAJA_T,l:CAJA_T,v,ic:"🚚"}); }
   S.d.cuentas.filter(k=>k.Tipo==="Efectivo"&&(k.Activa||"Sí")!=="No").forEach(k=>{ const v=saldosCuentas()[k.Cuenta]||0; if(v>=0.01) ori.push({k:"CTA:"+k.Cuenta,l:k.Cuenta,v,ic:"💵"}); });
   if(pre&&typeof pre!=="string") pre=null;
@@ -3853,7 +3860,7 @@ function renderCuadre(el){
       const rb=$("[data-cqr]",box); if(rb) rb.onclick=()=>{ guardarMovRapido({ID:uid(),Tipo:"Inversión",Fecha:S.hoy,Monto:d,Descripcion:"Rendimiento "+n,Nota:"Cuadre guiado",Categoria:"",Subcategoria:"",Cuenta:"",CuentaDestino:"",Vehiculo:"",Km:"",Litros:"",Fuente:"",Instrumento:n,MovInversion:"Rendimiento",MesesMSI:""}); toast("Rendimiento de "+n+" registrado"); renderCuadre(el); }; };
     inp.addEventListener("input",pinta);
     $("[data-cqs]",box).onclick=()=>{ const v=parseFloat(inp.value); if(isNaN(v)) return toast("Escribe el saldo que ves en "+n+"."); const bt=$("[data-cqs]",box); bt.disabled=true;
-      api("addSaldoInversion",{Fecha:S.hoy,Instrumento:n,Saldo:v}).then(()=>{ S.d.saldosInv.push({Fecha:S.hoy,Instrumento:n,Saldo:v,Nota:"app"}); toast("Saldo real de "+n+" guardado"); renderCuadre(el); }).catch(e=>{ bt.disabled=false; toast("No se guardó: "+(e.message||e)); }); };
+      const nf=notaFoto(); api("addSaldoInversion",{Fecha:S.hoy,Instrumento:n,Saldo:v,Nota:nf}).then(()=>{ S.d.saldosInv.push({Fecha:S.hoy,Instrumento:n,Saldo:v,Nota:nf}); toast("Saldo real de "+n+" guardado"); renderCuadre(el); }).catch(e=>{ bt.disabled=false; toast("No se guardó: "+(e.message||e)); }); };
   });
   $$("[data-cqt]",el).forEach(box=>{ const n=box.dataset.cqt, app=+box.dataset.app, inp=$("[data-cqtv]",box), out=$("[data-cqtd]",box); moneyInput(inp);
     inp.addEventListener("input",()=>{ const v=parseFloat(inp.value); if(isNaN(v)){ out.innerHTML=""; return; } const d=Math.round((v-app)*100)/100;
@@ -3931,7 +3938,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.05-86";
+const APP_BUILD="2026.12.05-88";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
