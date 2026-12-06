@@ -3835,11 +3835,18 @@ function renderDinero(el){
   all.forEach(r=>{ if(Math.abs(r.saldo)<0.005) return; const k=gOf(r); (G[k]=G[k]||{t:0,L:[]}); G[k].t+=r.saldo; G[k].L.push(r); });
   const INV=all.reduce((a,r)=>a+r.saldo,0), VAL=valesSaldo(), FON=ahorrosAnio(S.hoy.slice(0,4)).fondo;
   const cr=S.d.cuentas.filter(k=>k.Tipo==="Crédito"||k.Tipo==="Departamental"), DEU=cr.reduce((a,k)=>a+Math.max(0,-(b[k.Cuenta]||0)),0);
-  const TEN=LIQ+INV+VAL, NETO=TEN-DEU;
+  /* Efectivo real = lo que contaste en tu último arqueo + lo que entró/salió de Efectivo después (no el saldo calculado) */
+  const ua=arqOrden().slice(-1)[0], aT=ua? (()=>{ const x=/^A([0-9A-Z]{8})/.exec(String(ua.ID||"")); const t=x? parseInt(x[1],36):0; return t>1.5e12? t:0; })() : 0;
+  const despArq=m=>!ua? false : m.Fecha>ua.Fecha || (m.Fecha===ua.Fecha && aT && movT(m)>aT);
+  const EFr= ua? Math.round((+ua.Contado + S.movs.filter(despArq).reduce((a,m)=>a+effects(m).filter(e=>ef.some(k=>k.Cuenta===e[0])).reduce((x,e)=>x+e[1],0),0))*100)/100 : EF;
+  const TEN=Math.round((INV+VAL+EFr+DEB)*100)/100, NETO=TEN-DEU;
   const row=(ic,t,sub,v,cls)=>`<div class="dn-row"><span class="ic">${ic}</span><span class="t">${t}${sub? `<small>${sub}</small>`:""}</span><b class="${cls||""}">${mx2(v)}</b></div>`;
   el.innerHTML=`<div class="card hero priv"><div class="small muted">🗺️ Lo que tienes hoy</div><div class="big">${mx2(TEN)}</div>
-      <div class="between small"><span class="muted">− Deudas de tarjetas</span><b>${mx2(DEU)}</b></div>
-      <div class="between" style="border-top:1px solid rgb(255 255 255 / .2);padding-top:6px"><span>= Neto</span><b style="font-size:18px">${mx2(NETO)}</b></div></div>
+      <div class="between small"><span>📈 Inversiones y ahorro</span><b>${mx2(INV)}</b></div>
+      <div class="between small"><span>🧺 Vales</span><b>${mx2(VAL)}</b></div>
+      <div class="between small"><span>💵 Efectivo ${ua? `(arqueo ${sDate(ua.Fecha)}${arqHora(ua.Hora)? " "+arqHora(ua.Hora):""}${Math.abs(EFr-(+ua.Contado||0))>=0.005? " "+(EFr-ua.Contado>0?"+":"−")+mx2(Math.abs(EFr-ua.Contado))+" después":""})` : "(sin arqueo: saldo calculado)"}</span><b>${mx2(EFr)}</b></div>
+      ${Math.abs(DEB)>=0.005? `<div class="between small"><span>🏦 Débito</span><b>${mx2(DEB)}</b></div>`:""}
+      <div class="small muted" style="border-top:1px solid rgb(255 255 255 / .2);padding-top:6px;margin-top:4px">💳 Debes ${mx2(DEU)} en tarjetas; se pagan con tu presupuesto (efectivo o lo guardado en inversión), que ya está en este total. Si las pagaras todas hoy te quedarían ${mx2(NETO)}.</div></div>
     <div class="card priv"><h2>💵 Para gastar</h2>
       ${ef.map(k=>row("💵",esc(k.Cuenta),"",b[k.Cuenta]||0)).join("")}
       ${PIi.map(r=>row("📈","Presupuesto guardado en "+esc(r.ins),"De tu nómina; ya cuenta en Inversiones. Baja al pagar la tarjeta desde ahí",r.v)).join("")}
@@ -3965,7 +3972,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.05-93";
+const APP_BUILD="2026.12.05-94";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
