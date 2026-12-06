@@ -3823,22 +3823,38 @@ function presInvHoy(){ const c=catorcenaActual(S.hoy); if(!c) return []; const s
   enC.forEach(m=>{ if(m.Tipo==="Pago tarjeta"&&m.Instrumento&&!m.Cuenta&&o[m.Instrumento]!=null) o[m.Instrumento]-=m.Monto; });
   return Object.entries(o).map(([ins,v])=>({ins, v:Math.round(Math.max(0,Math.min(v,(si[ins]||{}).saldo||0))*100)/100})).filter(r=>r.v>=0.01); }
 /* ---------- ¿Dónde está mi dinero? ---------- */
+/* Explica el saldo calculado de Efectivo: saldo inicial de la hoja CUENTAS + todo lo que entró − todo lo que salió desde esa fecha */
+function efDeDonde(){
+  const ef=S.d.cuentas.filter(k=>k.Tipo==="Efectivo"), b=saldosCuentas();
+  ddSheet("¿De dónde sale tu Efectivo?", false, ()=>ef.map(k=>{ const n=k.Cuenta, f0=k.FechaSaldo||"", si=+k.SaldoInicial||0;
+    const L=S.movs.filter(m=>!f0||m.Fecha>f0).map(m=>({m,v:effects(m).filter(e=>e[0]===n).reduce((a,e)=>a+e[1],0)})).filter(x=>Math.abs(x.v)>=0.005);
+    const E=L.filter(x=>x.v>0), Sx=L.filter(x=>x.v<0), te=E.reduce((a,x)=>a+x.v,0), ts=Sx.reduce((a,x)=>a+x.v,0);
+    const g=(A)=>{ const o={}; A.forEach(x=>{ const m=x.m, k2= m.Tipo==="Gasto"? (m.Categoria||"Gasto") : m.Tipo==="Ingreso"? (m.Fuente||"Ingreso")+(m.Descripcion? " · "+m.Descripcion:"") : m.Tipo+(m.MovInversion? " · "+m.MovInversion:"")+(m.Instrumento? " · "+m.Instrumento:""); (o[k2]=o[k2]||{v:0,n:0,f:m.Fecha}); o[k2].v+=x.v; o[k2].n++; }); return Object.entries(o).sort((a,b2)=>Math.abs(b2[1].v)-Math.abs(a[1].v)); };
+    const fila=([t,o])=>`<div class="between small" style="padding:3px 0"><span>${esc(t)}${o.n>1? ` <span class="muted">(${o.n})</span>`:""}</span><b class="${o.v<0?"neg":"pos"}">${o.v>0?"+":"−"}${mx2(Math.abs(o.v))}</b></div>`;
+    return `<div class="card"><h2>💵 ${esc(n)}</h2>
+      <div class="between"><span>Saldo que pusiste en la hoja CUENTAS${f0? " al "+sDate(f0)+" "+f0.slice(0,4):""}</span><b>${mx2(si)}</b></div>
+      <div class="between" style="margin-top:6px"><span>➕ Todo lo que entró después</span><b class="pos">+${mx2(te)}</b></div>${g(E).map(fila).join("")}
+      <div class="between" style="margin-top:6px"><span>➖ Todo lo que salió después</span><b class="neg">−${mx2(Math.abs(ts))}</b></div>${g(Sx).map(fila).join("")}
+      <div class="between" style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px"><b>= Saldo calculado</b><b>${mx2(b[n]||0)}</b></div>
+      <div class="small muted">No es solo lo de esta catorcena: arrastra lo que sobró o faltó desde esa fecha. Si tu arqueo dice otra cosa, la diferencia son gastos o ingresos en efectivo que no se registraron.</div></div>`; }).join(""), ()=>{}, null);
+}
 function renderDinero(el){
   const b=saldosCuentas(), c=catorcenaActual(S.hoy), q=c? catRes(c).queda : 0;
   const ef=S.d.cuentas.filter(k=>k.Tipo==="Efectivo"), deb=S.d.cuentas.filter(k=>k.Tipo==="Débito");
-  const EF=ef.reduce((a,k)=>a+(b[k.Cuenta]||0),0), DEB=deb.reduce((a,k)=>a+(b[k.Cuenta]||0),0), LIQ=EF+DEB;
-  const DEUt=S.d.cuentas.filter(k=>k.Tipo==="Crédito"||k.Tipo==="Departamental").reduce((a,k)=>a+Math.max(0,-(b[k.Cuenta]||0)),0);
-  const PIi=presInvHoy(), PIt=PIi.reduce((s,r)=>s+r.v,0), LIQg=LIQ+PIt;   // presupuesto guardado en inversiones también es para gastar
-  // lo apartado para tarjetas no puede ser más de lo que debes hoy; si pagaste tarjetas con inversiones, lo demás es sobrante
-  const libre=Math.min(LIQg,Math.max(q,0)), resto=Math.max(0,LIQg-libre), apart=Math.min(resto,DEUt), sobr=Math.min(resto-apart, Math.max(0,EF));
-  const s=saldosInversion(), all=Object.values(s), gOf=r=>String(r.i.Grupo||"").trim()||r.i.Instrumento, G={};
-  all.forEach(r=>{ if(Math.abs(r.saldo)<0.005) return; const k=gOf(r); (G[k]=G[k]||{t:0,L:[]}); G[k].t+=r.saldo; G[k].L.push(r); });
-  const INV=all.reduce((a,r)=>a+r.saldo,0), VAL=valesSaldo(), FON=ahorrosAnio(S.hoy.slice(0,4)).fondo;
-  const cr=S.d.cuentas.filter(k=>k.Tipo==="Crédito"||k.Tipo==="Departamental"), DEU=cr.reduce((a,k)=>a+Math.max(0,-(b[k.Cuenta]||0)),0);
+  const EF=ef.reduce((a,k)=>a+(b[k.Cuenta]||0),0), DEB=deb.reduce((a,k)=>a+(b[k.Cuenta]||0),0);
   /* Efectivo real = lo que contaste en tu último arqueo + lo que entró/salió de Efectivo después (no el saldo calculado) */
   const ua=arqOrden().slice(-1)[0], aT=ua? (()=>{ const x=/^A([0-9A-Z]{8})/.exec(String(ua.ID||"")); const t=x? parseInt(x[1],36):0; return t>1.5e12? t:0; })() : 0;
   const despArq=m=>!ua? false : m.Fecha>ua.Fecha || (m.Fecha===ua.Fecha && aT && movT(m)>aT);
   const EFr= ua? Math.round((+ua.Contado + S.movs.filter(despArq).reduce((a,m)=>a+effects(m).filter(e=>ef.some(k=>k.Cuenta===e[0])).reduce((x,e)=>x+e[1],0),0))*100)/100 : EF;
+  const LIQ=EFr+DEB;   // el efectivo que cuenta es el de tu arqueo, no el calculado
+  const DEUt=S.d.cuentas.filter(k=>k.Tipo==="Crédito"||k.Tipo==="Departamental").reduce((a,k)=>a+Math.max(0,-(b[k.Cuenta]||0)),0);
+  const PIi=presInvHoy(), PIt=PIi.reduce((s,r)=>s+r.v,0), LIQg=LIQ+PIt;   // presupuesto guardado en inversiones también es para gastar
+  // lo apartado para tarjetas no puede ser más de lo que debes hoy; si pagaste tarjetas con inversiones, lo demás es sobrante
+  const libre=Math.min(LIQg,Math.max(q,0)), resto=Math.max(0,LIQg-libre), apart=Math.min(resto,DEUt), sobr=Math.min(resto-apart, Math.max(0,EFr));
+  const s=saldosInversion(), all=Object.values(s), gOf=r=>String(r.i.Grupo||"").trim()||r.i.Instrumento, G={};
+  all.forEach(r=>{ if(Math.abs(r.saldo)<0.005) return; const k=gOf(r); (G[k]=G[k]||{t:0,L:[]}); G[k].t+=r.saldo; G[k].L.push(r); });
+  const INV=all.reduce((a,r)=>a+r.saldo,0), VAL=valesSaldo(), FON=ahorrosAnio(S.hoy.slice(0,4)).fondo;
+  const cr=S.d.cuentas.filter(k=>k.Tipo==="Crédito"||k.Tipo==="Departamental"), DEU=cr.reduce((a,k)=>a+Math.max(0,-(b[k.Cuenta]||0)),0);
   const TEN=Math.round((INV+VAL+EFr+DEB)*100)/100, NETO=TEN-DEU;
   const row=(ic,t,sub,v,cls)=>`<div class="dn-row"><span class="ic">${ic}</span><span class="t">${t}${sub? `<small>${sub}</small>`:""}</span><b class="${cls||""}">${mx2(v)}</b></div>`;
   el.innerHTML=`<div class="card hero priv"><div class="small muted">🗺️ Lo que tienes hoy</div><div class="big">${mx2(TEN)}</div>
@@ -3848,7 +3864,10 @@ function renderDinero(el){
       ${Math.abs(DEB)>=0.005? `<div class="between small"><span>🏦 Débito</span><b>${mx2(DEB)}</b></div>`:""}
       <div class="small muted" style="border-top:1px solid rgb(255 255 255 / .2);padding-top:6px;margin-top:4px">💳 Debes ${mx2(DEU)} en tarjetas; se pagan con tu presupuesto (efectivo o lo guardado en inversión), que ya está en este total. Si las pagaras todas hoy te quedarían ${mx2(NETO)}.</div></div>
     <div class="card priv"><h2>💵 Para gastar</h2>
-      ${ef.map(k=>row("💵",esc(k.Cuenta),"",b[k.Cuenta]||0)).join("")}
+      ${ua? row("💵","Efectivo","Lo que contaste en tu arqueo del "+sDate(ua.Fecha)+(arqHora(ua.Hora)? " "+arqHora(ua.Hora):"")+(Math.abs(EFr-(+ua.Contado||0))>=0.005? ", "+(EFr-ua.Contado>0?"+":"−")+mx2(Math.abs(EFr-ua.Contado))+" registrado después":""),EFr)
+        + (Math.abs(EF-EFr)>=0.005? `<div class="small muted" style="margin:-2px 0 6px 44px">Según tus movimientos la app calcula ${mx2(EF)} (${EF>EFr?"faltan":"sobran"} ${mx2(Math.abs(EF-EFr))}: gastos o ingresos en efectivo sin registrar). <button class="btn sm" id="dnEfDe" style="margin-top:4px">🔎 ¿De dónde sale ${mx2(EF)}?</button> <button class="btn sm" id="dnArq" style="margin-top:4px">✅ Ajustar Efectivo a mi arqueo</button></div>`:"")
+        : ef.map(k=>row("💵",esc(k.Cuenta),"Calculado con tus movimientos · haz un arqueo para usar lo que realmente tienes",b[k.Cuenta]||0)).join("")}
+      <div class="small muted" style="margin:2px 0 4px">Efectivo + presupuesto guardado = <b>${mx2(LIQg)}</b>, y se reparte así:</div>
       ${PIi.map(r=>row("📈","Presupuesto guardado en "+esc(r.ins),"De tu nómina; ya cuenta en Inversiones. Baja al pagar la tarjeta desde ahí",r.v)).join("")}
       ${c? `<div class="dn-sub">${row("✅","Libre para gastar","Lo que queda de tu presupuesto",libre,libre<0?"neg":"pos")}${apart>0? row("💳","Apartado para pagar tarjetas","Lo que debes hoy en tus tarjetas",apart):""}${sobr>=1? row("💰","Sobrante en efectivo","Ya no se necesita para pagar tarjetas",sobr,"pos")+`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 6px 44px"><button class="btn sm" id="dnSobr">📈 Pasar a inversión</button><button class="btn sm" id="dnSobr0">✅ Cuadrar en $0</button></div><div class="small muted" style="margin:0 0 6px 44px">Si ese dinero ya no existe en tu efectivo, cuádralo: el saldo de Efectivo queda en lo libre + lo apartado para tarjetas. No crea gastos ni toca tu presupuesto.</div>`:""}</div>`:""}
       ${deb.map(k=>row("🏦",esc(k.Cuenta),"Débito",b[k.Cuenta]||0)).join("")}</div>
@@ -3859,11 +3878,17 @@ function renderDinero(el){
     <div class="card priv"><div class="between"><h2>💳 Lo que debes</h2><b class="neg">${mx2(DEU)}</b></div>
       ${cr.filter(k=>Math.abs(b[k.Cuenta]||0)>=0.5).map(k=>{ const f=proxDia(k.DiaPago), tp=txtPagoTC(k); return row(k.Tipo==="Crédito"?"💳":"🛍️",esc(k.Cuenta),tp||(f? "Pagar antes del "+sDate(f):""),Math.max(0,-(b[k.Cuenta]||0)),"neg"); }).join("")||'<div class="empty">Sin deudas 🎉</div>'}</div>
     <button class="btn" data-goto="cuadre">⚖️ Cuadrar con mis apps del banco</button>`;
-  { const s0=$("#dnSobr0",el); if(s0) s0.onclick=()=>{ const ec=S.d.cuentas.find(k=>k.Tipo==="Efectivo"); if(!ec) return; const nv=Math.round(Math.max(0,(b[ec.Cuenta]||0)-sobr)*100)/100;
+  { const s0=$("#dnSobr0",el); if(s0) s0.onclick=()=>{ const ec=S.d.cuentas.find(k=>k.Tipo==="Efectivo"); if(!ec) return; const nv=Math.round(Math.max(0,(EFr-ef.filter(k=>k!==ec).reduce((x,k)=>x+(b[k.Cuenta]||0),0))-sobr)*100)/100;
     if(!s0.dataset.ok){ s0.dataset.ok="1"; s0.textContent="¿Dejar Efectivo en "+mx2(nv)+"? Toca otra vez"; setTimeout(()=>{ if(s0.isConnected){ delete s0.dataset.ok; s0.textContent="✅ Cuadrar en $0"; } },5000); return; }
     s0.disabled=true; const c=S.cta[ec.Cuenta], prev={s:c.SaldoInicial,f:c.FechaSaldo};
     api("cuadrarCuenta",ec.Cuenta,nv,S.hoy).then(()=>{ c.SaldoInicial=nv; c.FechaSaldo=S.hoy; toast("Efectivo cuadrado en "+mx2(nv)+". El sobrante quedó en $0."); render(); })
       .catch(er=>{ c.SaldoInicial=prev.s; c.FechaSaldo=prev.f; s0.disabled=false; s0.textContent="✅ Cuadrar en $0"; toast("No se pudo: "+(er.message||er)); }); }; }
+  { const bd=$("#dnEfDe",el); if(bd) bd.onclick=()=>efDeDonde(); }
+  { const ba=$("#dnArq",el); if(ba) ba.onclick=()=>{ const ec=ef[0]; if(!ec) return; if(!ba.dataset.ok){ ba.dataset.ok="1"; ba.textContent="¿Dejar "+ec.Cuenta+" en "+mx2(EFr)+"? Toca otra vez"; return; }
+    ba.disabled=true; const c=S.cta[ec.Cuenta], prev={s:c.SaldoInicial,f:c.FechaSaldo}, nv=Math.round((EFr-ef.slice(1).reduce((a,k)=>a+(b[k.Cuenta]||0),0))*100)/100;
+    // se fija al día de hoy: lo registrado hoy después del arqueo ya va incluido en EFr
+    api("cuadrarCuenta",ec.Cuenta,nv,S.hoy).then(()=>{ c.SaldoInicial=nv; c.FechaSaldo=S.hoy; toast("Efectivo ajustado a tu arqueo: "+mx2(EFr)); render(); })
+      .catch(er=>{ c.SaldoInicial=prev.s; c.FechaSaldo=prev.f; ba.disabled=false; toast("No se pudo: "+(er.message||er)); }); }; }
   { const sb=$("#dnSobr",el); if(sb) sb.onclick=()=>moverAInversion("CTA:"+((S.d.cuentas.find(k=>k.Tipo==="Efectivo")||{}).Cuenta||"Efectivo"), sobr); }
   $$("[data-goto]",el).forEach(x=>x.onclick=()=>openSub(x.dataset.goto));
 }
@@ -3972,7 +3997,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.05-94";
+const APP_BUILD="2026.12.05-96";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
