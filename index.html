@@ -2380,9 +2380,13 @@ function marcaDom(n){ n=String(n||"").replace(/^Inversión:\s*/i,""); const c=S.
   for(const [re,d] of MARCAS) if(re.test(n)) return d; return ""; }
 /* Fuentes del logo, de mejor a peor: ícono grande del sitio (Google, 256 px), ícono de iPhone del sitio, DuckDuckGo.
    Se toma la primera de buena resolución (≥ 64 px); el globo genérico de 16 px se descarta. La elegida se recuerda. */
-function mkFuentes(dom){ const L=[]; String(dom).split("|").forEach(d=>{ const b=d.replace(/^www\./,""); L.push(`https://www.google.com/s2/favicons?domain=${d}&sz=256`, `https://${b}/apple-touch-icon.png`, `https://www.${b}/apple-touch-icon.png`, `https://icons.duckduckgo.com/ip3/${b}.ico`); }); return [...new Set(L)]; }
-function mkGet(k){ try{ return JSON.parse(localStorage.getItem("fc_mk")||"{}")[k]; }catch(e){ return null; } }
-function mkSet(k,v){ try{ const o=JSON.parse(localStorage.getItem("fc_mk")||"{}"); o[k]=v; localStorage.setItem("fc_mk",JSON.stringify(o)); }catch(e){} }
+function mkFuentes(dom){ const D=String(dom).split("|").map(d=>d.replace(/^www\./,"")), A=[], G=[];
+  // 1) íconos grandes que publica el propio sitio (iPhone/Android, 180–192 px)  2) Google a 128 px (a 256 Google manda un globo si el sitio no tiene ícono grande)  3) DuckDuckGo
+  D.forEach(b=>["www."+b, b].forEach(h=>["apple-touch-icon.png","apple-touch-icon-precomposed.png","android-chrome-192x192.png"].forEach(f=>A.push(`https://${h}/${f}`))));
+  D.forEach(b=>G.push(`https://www.google.com/s2/favicons?domain=${b}&sz=128`)); D.forEach(b=>G.push(`https://icons.duckduckgo.com/ip3/${b}.ico`));
+  return [...new Set([...A,...G])]; }
+function mkGet(k){ try{ return JSON.parse(localStorage.getItem("fc_mk2")||"{}")[k]; }catch(e){ return null; } }
+function mkSet(k,v){ try{ const o=JSON.parse(localStorage.getItem("fc_mk2")||"{}"); o[k]=v; localStorage.setItem("fc_mk2",JSON.stringify(o)); }catch(e){} }
 function mkOk(im){ const w=im.naturalWidth||0, k=im.dataset.mk, L=mkFuentes(k), i=+im.dataset.i||0;
   if(im.dataset.fin){ im.classList.toggle("mk-lo", w<64); return; }
   if(w>=64){ im.dataset.fin=1; mkSet(k,{u:im.src,w}); im.classList.remove("mk-lo"); return; }
@@ -3959,7 +3963,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.05-90";
+const APP_BUILD="2026.12.05-91";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
