@@ -1234,11 +1234,15 @@ function itemHTML(m, conFecha){
 }
 function pendIds(){ return new Set(pend().filter(p=>p.op==="save").map(p=>p.o.ID)); }
 function bindItems(root){ $$("[data-id]",root).forEach(b=>b.onclick=()=>{ const m=S.byId[b.dataset.id]; if(m) openForm(m); }); }
-function barsHTML(rows,total,budget,drill){
+/* Variación contra el periodo anterior (en $ y %): para gastos, subir es rojo */
+function difTxt(c,p,ing){ const d=c-p; if(Math.abs(d)<0.5) return `<span class="muted">sin cambio</span>`; const up=d>0, bad= ing? !up : up;
+  return `<b class="${bad?"neg":"pos"}">${up?"+":"−"}${mx(Math.abs(d))}</b> <span class="${bad?"neg":"pos"}">${p? (up?"▲":"▼")+Math.abs(Math.round(d/p*100))+"%" : "nuevo"}</span>`; }
+function barsHTML(rows,total,budget,drill,cmp){
+  if(cmp&&cmp.agregar){ const ya=new Set(rows.map(r=>r[0])); rows=rows.concat(Object.entries(cmp.map).filter(([k,v])=>!ya.has(k)&&v>0).sort((a,b)=>b[1]-a[1]).map(([k])=>[k,0])); }
   const max=Math.max(1,...rows.map(r=>Math.max(r[1], budget?.[r[0]]||0)));
   return `<div class="bars">${rows.map(([k,v])=>{ const b=budget?.[k]; const over=b&&v>b;
     return `<${drill?`button type="button" data-drill="${esc(drill)}" data-k="${esc(k)}" style="text-align:left;width:100%"`:"div"} class="bar-r"><div class="between"><span>${esc(k)}${drill?' <span class="muted small">›</span>':""}</span><span class="${over?"neg":""}">${mx(v)}${b?` <span class="muted small">/ ${mx(b)}</span>`:total?` <span class="muted small">${Math.round(v/total*100)}%</span>`:""}</span></div>
-    <div class="track"><div class="fill" style="width:${v/max*100}%;${over?"background:var(--neg)":""}"></div>${b?`<span class="mark" style="left:${b/max*100}%"></span>`:""}</div></${drill?"button":"div"}>`; }).join("")}</div>`;
+    <div class="track"><div class="fill" style="width:${v/max*100}%;${over?"background:var(--neg)":""}"></div>${b?`<span class="mark" style="left:${b/max*100}%"></span>`:""}</div>${cmp? (()=>{ const pv=cmp.map[k]||0; return `<div class="small" style="margin-top:2px"><span class="muted">${esc(typeof cmp.lab==="function"? cmp.lab(k) : cmp.lab)}: ${mx(pv)} ·</span> ${difTxt(v,pv,cmp.ing)}</div>`; })() : ""}</${drill?"button":"div"}>`; }).join("")}</div>`;
 }
 /* ---- zoom: detalle de una categoría, medio de pago o descripción ---- */
 S.drill = {};
@@ -1250,8 +1254,8 @@ document.addEventListener("click", e=>{
   const b=e.target.closest("[data-drill]"); if(!b) return;
   const D=S.drill[b.dataset.drill]; if(!D) return;
   const k=b.dataset.k, campo=D.campo||"Categoria";
-  const rows=D.rows.filter(m=> (D.fn? D.fn(m) : (m[campo]||"—"))===k);
-  abrirZoom(k, D.titulo, rows, campo);
+  const sel=m=> (D.fn? D.fn(m) : (m[campo]||"—"))===k, rows=D.rows.filter(sel);
+  abrirZoom(k, D.titulo, rows, campo, D.prev? {rows:D.prev.filter(sel), lab:D.labP} : null);
 });
 /* ---- hojas de detalle de los KPIs de Inicio ---- */
 function hojaKPI(titulo, sub, total, cls, cuerpo){
@@ -1289,24 +1293,35 @@ function hojaAhorroCat(c){
     ${L.length? `<div class="card priv"><h2>¿A dónde se fue?</h2>${barsHTML(group(L,m=>"📈 "+m.Instrumento),A||sum(L))}</div>
       <div class="card" style="padding:4px 12px"><div class="list">${L.map(m=>itemHTML(m,true)).join("")}</div></div>`:""}`);
 }
-function abrirZoom(k, titulo, rows, campo){
+function abrirZoom(k, titulo, rows, campo, cmp){
   const esIng=rows.length&&rows.every(m=>m.Tipo==="Ingreso");
   const T=sum(rows), subs=group(rows, m=>m.Subcategoria||"Sin subcategoría"), desc=group(rows, m=>m.Descripcion||"—").slice(0,10);
   const meses=group(rows, m=>m.Fecha.slice(0,7)).sort((a,b)=>a[0]<b[0]?-1:1);
   const zk="z"+(++zoomN), tz=k+" · "+titulo, cats=group(rows, m=>m.Categoria||"Sin categoría");
   const dSub=setDrillFn(zk+"s", rows, tz, m=>m.Subcategoria||"Sin subcategoría"), dCat=setDrillCampo(zk+"c", rows, tz, "Categoria"), dDesc=setDrillCampo(zk+"d", rows, tz, "Descripcion");
+  // comparación en cascada (viene de la tabla "Categorías vs año anterior"): cada nivel que abras se compara con lo mismo del año pasado
+  let cC=null, cS=null, cD=null, cM=null, PT=0;
+  if(cmp){ [dSub,dCat,dDesc].forEach(x=>{ S.drill[x].prev=cmp.rows; S.drill[x].labP=cmp.lab; }); PT=sum(cmp.rows);
+    const mp=(A)=>Object.fromEntries(A); cC={map:mp(group(cmp.rows,m=>m.Categoria||"Sin categoría")),lab:cmp.lab,ing:esIng,agregar:1};
+    cS={map:mp(group(cmp.rows,m=>m.Subcategoria||"Sin subcategoría")),lab:cmp.lab,ing:esIng,agregar:1}; cD={map:mp(group(cmp.rows,m=>m.Descripcion||"—")),lab:cmp.lab,ing:esIng};
+    const pm={}; cmp.rows.forEach(m=>{ const k2=mLabel((+m.Fecha.slice(0,4)+1)+m.Fecha.slice(4,7)); pm[k2]=(pm[k2]||0)+m.Monto; }); cM={map:pm,lab:k2=>k2.replace(/\d{4}$/,y=>y-1),ing:esIng}; }
   const box=document.createElement("div"); box.className="zbox";
   box.style.cssText="position:fixed;inset:0;background:rgb(8 10 20 / .5);display:flex;align-items:flex-end;z-index:44";
   box.innerHTML=`<div class="sheet on" style="position:relative;transform:none;max-height:90%">
     <div class="grab"></div><div class="between"><span><h2 style="margin:0;font-size:18px">${esc(k)}</h2><div class="small muted">${esc(titulo)} · ${rows.length} ${esIng?"ingresos":"gastos"}</div></span><button type="button" class="btn sm" data-x>Cerrar</button></div>
     <div class="between"><span class="muted">Total</span><b class="mid ${esIng?"pos":"neg"} ${esIng?"priv":""}">${mx(T)}</b></div>
-    ${!esIng && campo!=="Categoria" && cats.length>1? `<div class="card"><h2>Por categoría</h2>${barsHTML(cats,T,null,dCat)}</div>`:""}
-    ${!esIng && campo!=="Subcategoria" && subs.length>1? `<div class="card"><h2>Por subcategoría</h2>${barsHTML(subs,T,null,dSub)}</div>`:""}
+    ${cmp? `<div class="between small" style="margin-top:-4px"><span class="muted">vs ${esc(cmp.lab)}: ${mx(PT)}</span><span>${difTxt(T,PT,esIng)}</span></div>`:""}
+    ${!esIng && campo!=="Categoria" && (cats.length>1||cC&&Object.keys(cC.map).length>1)? `<div class="card"><h2>Por categoría</h2>${barsHTML(cats,T,null,dCat,cC)}</div>`:""}
+    ${!esIng && campo!=="Subcategoria" && (subs.length>1||cS&&Object.keys(cS.map).some(x=>!subs.some(r=>r[0]===x)))? `<div class="card"><h2>Por subcategoría</h2>${barsHTML(subs,T,null,dSub,cS)}</div>`:""}
     ${esIng? `${(()=>{ const tn=rows.filter(m=>esTenate(m.Fuente)); if(!tn.length) return ""; const t=tenSum(tn), TT=sum(tn);
         return `<div class="card priv"><h2>🚚 ¿Cómo se divide lo del Tenate?</h2>${barsHTML([["🚚 Ruta",t.ruta],["📱 App",t.app],["💵 Propinas",t.prop]].filter(x=>x[1]>0),TT)}
         ${t.app||t.prop? "" : `<div class="small muted">Todo está como <b>ruta</b>: estos ingresos se capturaron sin separar app ni propinas. Toca uno abajo y llena 📱 App y 💵 Propinas; la ruta se calcula sola.</div>`}</div>`; })()}${(()=>{ const G=group(rows,m=>m.Fuente===NOMINA? "Nómina" : m.Descripcion||m.Fuente); return G.length>1? `<div class="card priv"><h2>¿De qué conceptos vino?</h2>${barsHTML(G.slice(0,10),T)}</div>` : ""; })()}<div class="card priv"><h2>¿Dónde se depositó?</h2>${barsHTML(group(rows,destLabel),T)}</div>`
-      : campo!=="Descripcion"&&desc.length>1? `<div class="card"><h2>En qué se gastó más</h2>${barsHTML(desc,T,null,dDesc)}</div>`:""}
-    ${meses.length>1? `<div class="card"><h2>Por mes</h2>${barsHTML(meses.map(([ym,v])=>[mLabel(ym),v]),T)}</div>`:""}
+      : campo!=="Descripcion"&&desc.length>1? `<div class="card"><h2>En qué se gastó más</h2>${barsHTML(desc,T,null,dDesc,cD)}</div>`:""}
+    ${meses.length>1||cmp? `<div class="card"><h2>Por mes</h2>${barsHTML((()=>{ let M=meses.map(([ym,v])=>[mLabel(ym),v]);
+      if(cM){ const ys=(rows[0]||{}).Fecha? rows[0].Fecha.slice(0,4) : String(+(cmp.rows[0]||{Fecha:"0"}).Fecha.slice(0,4)+1), have=new Set(meses.map(x=>x[0]));
+        Object.keys(cM.map).forEach(l=>{ const i=MESL.indexOf(l.split(" ")[0]); if(i>=0){ const ym=ys+"-"+pad(i+1); if(!have.has(ym)){ have.add(ym); meses.push([ym,0]); } } });
+        meses.sort((a,b)=>a[0]<b[0]?-1:1); M=meses.map(([ym,v])=>[mLabel(ym),v]); }
+      return M; })(),T,null,null,cM)}</div>`:""}
     <div class="card" style="padding:4px 12px"><div class="list">${rows.slice(0,60).map(m=>itemHTML(m,true)).join("")}</div>${rows.length>60? `<div class="small muted" style="padding:8px 0">Se muestran 60 de ${rows.length}.</div>`:""}</div></div>`;
   document.body.appendChild(box);
   box.querySelector("[data-x]").onclick=()=>box.remove();
@@ -1745,14 +1760,15 @@ function anAnio(){
      ${(()=>{ const c=meses.reduce((a,i)=>a+serie[0][i],0), p=meses.reduce((a,i)=>a+serie[1][i],0); return `<tr><td>${esAct?"Acumulado":"Total"}</td><td class="n">${nmx(c)}</td><td class="n">${nmx(p)}</td>${varTxt(c,p,bueno)}</tr>`; })()}
      </tbody></table></div><div class="small muted">${esAct? `El mes en curso se compara contra los mismos días de ${yp}. `:""}Toca un mes para filtrar todo el análisis.</div></div>
    <div class="card"><h2>⚖️ Categorías vs ${sel? MES[sel-1]+" "+yp : yp}</h2><div class="small muted">${sel? "Comparado contra "+etqP : esAct? "Comparado contra ene–"+MES[lastM-1]+" "+hoyD+" de "+yp : "Año completo"}</div>
-     <div class="tbl"><table><thead><tr><th>Categoría</th><th class="n">${sel? MES[sel-1]:ys}</th><th class="n">${yp}</th><th class="n">Var.</th></tr></thead><tbody>
-     ${gc.map(([k,v])=>{ const p=gp[k]||0; const d=p? (v-p)/p : null; return `<tr data-catk="${esc(k)}" style="cursor:pointer"><td>${esc(k)} <span class="muted small">›</span></td><td class="n">${mx(v)}</td><td class="n muted">${mx(p)}</td><td class="n ${d>0?"neg":"pos"}">${d==null?"—":(d>0?"+":"")+Math.round(d*100)+"%"}</td></tr>`; }).join("")}
-     <tr><td><b>Total</b></td><td class="n"><b>${mx(G)}</b></td><td class="n muted">${mx(GP)}</td><td class="n ${G>GP?"neg":"pos"}">${GP?(G>GP?"+":"")+Math.round((G-GP)/GP*100)+"%":"—"}</td></tr></tbody></table></div></div>
+     <div class="tbl"><table class="compacta" style="font-size:12px"><thead><tr><th>Categoría</th><th class="n">${sel? MES[sel-1]:ys}</th><th class="n">${yp}</th><th class="n">Dif. $</th><th class="n">Var.</th></tr></thead><tbody>
+     ${gc.concat(Object.keys(gp).filter(k=>!gc.some(r=>r[0]===k)&&gp[k]>0).map(k=>[k,0])).map(([k,v])=>{ const p=gp[k]||0; return `<tr data-catk="${esc(k)}" style="cursor:pointer"><td>${esc(k)} <span class="muted small">›</span></td><td class="n">${nmx(v)}</td><td class="n muted">${nmx(p)}</td>${varTxt(v,p,"baja")}</tr>`; }).join("")}
+     <tr><td><b>Total</b></td><td class="n"><b>${nmx(G)}</b></td><td class="n muted">${nmx(GP)}</td>${varTxt(G,GP,"baja")}</tr></tbody></table></div>
+     <div class="small muted">Toca una categoría: el detalle y cada nivel que abras dentro se compara contra ${esc(etqP)}.</div></div>
    <div class="card"><h2>Por categoría</h2><div class="small muted">${esc(etq)} · toca una categoría para ver el detalle.</div>${gasY.length? barsHTML(gc,G,null,setDrill("anio",gasY,etq)) : '<div class="empty">Sin gastos</div>'}</div>
    <div class="card"><h2>¿Con qué se pagó?</h2>${gasY.length? barsHTML(group(gasY,medioPago),G,null,setDrillFn("aniop",gasY,etq,medioPago)) : '<div class="empty">Sin gastos</div>'}</div>
    ${propinasHTML(gasY,etq)}
    <div class="card"><h2>En qué se fue más</h2>${gasY.length? barsHTML(group(gasY,m=>m.Descripcion||"—").slice(0,10),G,null,setDrillCampo("aniod",gasY,etq,"Descripcion")) : '<div class="empty">Sin gastos</div>'}</div>`;
-  $$("#anBody tr[data-catk]").forEach(tr=>tr.onclick=()=>abrirZoom(tr.dataset.catk,etq,gasY.filter(m=>m.Categoria===tr.dataset.catk),"Categoria"));
+  $$("#anBody tr[data-catk]").forEach(tr=>tr.onclick=()=>{ const k=tr.dataset.catk; abrirZoom(k,etq,gasY.filter(m=>m.Categoria===k),"Categoria",{rows:prv.filter(esGastoEf).filter(m=>m.Categoria===k),lab:etqP}); });
   $$("#anBody [data-mes]").forEach(b=>b.onclick=()=>{ const k=+b.dataset.mes; S.anSelMes= S.anSelMes===k? null : k; anAnio(); });
   $$("#anCmpSeg [data-cm]").forEach(b=>b.onclick=()=>{ S.anCmp=b.dataset.cm; anAnio(); });
   const q=$("#anQuitar"); if(q) q.onclick=()=>{ S.anSelMes=null; anAnio(); };
@@ -3997,7 +4013,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.05-96";
+const APP_BUILD="2026.12.06-97";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
