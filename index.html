@@ -123,7 +123,7 @@ table.compacta th,table.compacta td{padding:6px 3px}
 .tab.add svg{width:28px;height:28px}
 /* hoja de registro */
 #scrim{position:fixed;inset:0;background:rgb(8 10 20 / .45);opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
-#scrim.on{opacity:1;pointer-events:auto}
+#scrim.on{opacity:1;pointer-events:auto} #scrim.top{z-index:70} .sheet.top{z-index:71}
 .sheet{position:fixed;left:0;right:0;bottom:0;max-height:92%;overflow-y:auto;background:var(--surface);border-radius:22px 22px 0 0;padding:8px 16px calc(env(safe-area-inset-bottom) + 16px);transform:translateY(105%);transition:transform .25s ease;z-index:21;display:flex;flex-direction:column;gap:12px}
 .sheet.on{transform:none}
 .grab{width:42px;height:5px;border-radius:99px;background:var(--line);margin:4px auto 2px}
@@ -1267,7 +1267,7 @@ function hojaKPI(titulo, sub, total, cls, cuerpo){
   document.body.appendChild(box);
   box.querySelector("[data-x]").onclick=()=>box.remove();
   box.addEventListener("click",ev=>{ if(ev.target===box) box.remove(); });
-  $$("[data-id]",box).forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); const m=S.byId[b.dataset.id]; if(m){ cerrarZooms(); openForm(m); } });
+  $$("[data-id]",box).forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); const m=S.byId[b.dataset.id]; if(m) openForm(m); });
 }
 function hojaGastadoCat(c){
   const x=catRes(c), g=[...x.gas].sort((a,b)=>a.Fecha<b.Fecha?1:-1), lab="Catorcena "+c.Num+" · "+sDate(c.Inicio)+" – "+sDate(c.Fin);
@@ -1327,7 +1327,7 @@ function abrirZoom(k, titulo, rows, campo, cmp){
   document.body.appendChild(box);
   box.querySelector("[data-x]").onclick=()=>box.remove();
   box.addEventListener("click",ev=>{ if(ev.target===box) box.remove(); });
-  $$("[data-id]",box).forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); const m=S.byId[b.dataset.id]; if(m){ cerrarZooms(); openForm(m); } });
+  $$("[data-id]",box).forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); const m=S.byId[b.dataset.id]; if(m) openForm(m); });
 }
 let zoomN=0;
 function cerrarZooms(){ $$(".zbox").forEach(b=>b.remove()); }
@@ -2322,10 +2322,13 @@ function openForm(m, lock){
   $("#fErr").textContent = "";
   $("#fCta").innerHTML = ""; $("#fDst").innerHTML = "";
   tipo(F.t, true);
+  // si lo abres desde un zoom o una lista, el movimiento queda encima y al cerrarlo regresas a donde estabas
+  { const top=!!($(".zbox")||$("#pk.on")); $("#scrim").classList.toggle("top",top); $("#sheet").classList.toggle("top",top); }
   $("#scrim").classList.add("on"); $("#sheet").classList.add("on");
   if(!m.Monto) setTimeout(()=>$("#fMonto").focus(), 260);
 }
-function closeForm(){ $("#scrim").classList.remove("on"); $("#sheet").classList.remove("on"); document.activeElement && document.activeElement.blur(); }
+function closeForm(){ $("#scrim").classList.remove("on"); $("#sheet").classList.remove("on"); document.activeElement && document.activeElement.blur();
+  setTimeout(()=>{ $("#scrim").classList.remove("top"); $("#sheet").classList.remove("top"); const pk=$("#pk"); if(pk&&pk.classList.contains("on")&&pk._pintar) pk._pintar(); },260); }
 function tipo(t, keep){
   F.t=t;
   if(!keep){ F.cta=""; F.dst=""; }
@@ -2532,7 +2535,10 @@ function ddSheet(title, search, body, onPick, trig){
   const srch=$(".pk-s",pk); srch.style.display=search?"":"none"; srch.value="";
   srch.placeholder = title==="Subcategoría" ? "Buscar o escribir nueva…" : "Buscar…";
   const pintar=q=>{ $(".pk-b",pk).innerHTML=body(q);
-    $$("[data-v],[data-cp]",$(".pk-b",pk)).forEach(b=>b.onclick=()=>{ if(navigator.vibrate) navigator.vibrate(8); onPick(b.dataset.cp!==undefined?b.dataset.cp:b.dataset.v); ddClose(); }); };
+    $$("[data-v],[data-cp]",$(".pk-b",pk)).forEach(b=>b.onclick=()=>{ if(navigator.vibrate) navigator.vibrate(8); const v=b.dataset.cp!==undefined?b.dataset.cp:b.dataset.v;
+      onPick(v); if(!String(v).startsWith("mov:")) ddClose(); });   // un movimiento se abre encima: al cerrarlo regresas a esta lista
+    bindItems($(".pk-b",pk)); };
+  pk._pintar=()=>pintar(srch.value.trim());
   srch.oninput=()=>pintar(srch.value.trim()); pintar("");
   if(trig) trig.el.classList.add("open"); pk._trig=trig;
   $("#pkScrim").classList.add("on"); requestAnimationFrame(()=>pk.classList.add("on"));
@@ -4014,7 +4020,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.06-98";
+const APP_BUILD="2026.12.06-99";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
