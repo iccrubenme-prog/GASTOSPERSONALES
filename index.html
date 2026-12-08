@@ -614,9 +614,9 @@ details.mas .f{margin-top:6px}
 .cl-nav .cl-t{width:auto;flex:1;background:none;font-size:18px;font-weight:800;text-transform:capitalize}
 .cl-g{display:grid;grid-template-columns:repeat(7,1fr);gap:4px} .cl-w{text-align:center;font-size:11px;font-weight:700;color:var(--muted);padding:2px 0}
 .cl-d,.cl-m{display:flex;flex-direction:column;align-items:center;gap:1px;min-height:54px;padding:5px 1px;border-radius:12px;background:rgb(220 38 38 / var(--h,0));font:inherit;color:inherit;border:1px solid transparent;cursor:pointer;min-width:0}
-.cl-d b,.cl-m b{font-size:14px} .cl-d i,.cl-m i{font-style:normal;font-size:10px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;max-width:100%}
+.cl-d b,.cl-m b{font-size:14px} .cl-d i,.cl-m i{font-style:normal;font-size:9.5px;font-weight:700;line-height:1.2;white-space:nowrap;letter-spacing:-.3px;max-width:100%} .cl-g{gap:3px!important} .cl-d{padding:5px 0!important}
 .cl-d.hoy,.cl-m.hoy{border-color:var(--primary)} .cl-d.hoy b{color:var(--primary)} .cl-d.fut,.cl-m.fut{opacity:.45} .cl-m.sel{outline:2px solid var(--primary);outline-offset:1px}
-.cl-y{display:grid;grid-template-columns:repeat(4,1fr);gap:6px} .cl-m{min-height:64px} .cl-m i{font-size:11px}
+.cl-y{display:grid;grid-template-columns:repeat(3,1fr);gap:6px} .cl-m{min-height:64px} .cl-m i{font-size:11.5px}
 .cl-f{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;border-top:1px solid var(--line);padding-top:8px} .cl-f div{display:flex;flex-direction:column} .cl-f small{color:var(--muted);font-size:11px} .cl-f b{font-size:14px}
 .cl-ch{display:grid;grid-template-columns:1fr 1fr;gap:8px} .cl-ch button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;border-radius:14px;background:var(--bg);font:inherit;color:inherit;text-align:left;border:1px solid var(--line)} .cl-ch b{font-size:18px}
 .mon-mini{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);cursor:pointer;font:inherit;color:inherit} .mon-mini .grow{flex:1;display:flex;flex-direction:column;gap:1px} .mon-mini b{font-size:20px} .mon-ic{font-size:26px}
@@ -1393,6 +1393,7 @@ function saldosInversion(){
     const esEG = i===efGuard();
     S.movs.forEach(m=>{ if(m.Tipo==="Pago tarjeta"&&m.Instrumento===i.Instrumento&&!m.Cuenta){ if(yaEnFoto(m)) return; s-=m.Monto; flujo-=m.Monto; return; }
       if(esEG && gastoDeGuardado(m)){ if(yaEnFoto(m)) return; s-=m.Monto; flujo-=m.Monto; return; }
+      if(m.Tipo==="Transferencia"&&(m.Cuenta===INV_PRE+i.Instrumento||m.CuentaDestino===INV_PRE+i.Instrumento)){ if(yaEnFoto(m)) return; const v=m.Cuenta===INV_PRE+i.Instrumento? -m.Monto : m.Monto; s+=v; flujo+=v; return; }
       /* Dinero que entra o sale de "Efectivo guardado" (cuenta Ahorro) desde otras inversiones o cuentas: p. ej. retiro de Nu → Efectivo guardado */
       if(esEG && !S.cta[AHORRO] && m.Instrumento!==i.Instrumento && m.Tipo!=="Gasto"){ const v=effects(m).filter(e=>e[0]===AHORRO).reduce((a,e)=>a+e[1],0);
         if(v){ if(yaEnFoto(m)) return; s+=v; flujo+=v; return; } }
@@ -1577,6 +1578,7 @@ $("#anNext").onclick=()=>anShift(1);
 // Gastos = sin vales (los vales no se mezclan); ingresos = sin depósitos de vales
 const calG=m=>esGastoEf(m), calI=m=>m.Tipo==="Ingreso"&&m.Fuente!==VALES;
 function kfmt(v){ v=Math.abs(v); return v>=10000? "$"+Math.round(v/1000)+"k" : v>=1000? "$"+(Math.round(v/100)/10)+"k" : "$"+Math.round(v); }
+function kfull(v){ return "$"+Math.round(Math.abs(v)).toLocaleString("es-MX"); }
 const MES_C=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
 function rCal(){
   const el=$("#mvCal"); S.calModo=S.calModo||"mes"; S.calMes=S.calMes||S.hoy.slice(0,7); S.calAnio=S.calAnio||+S.hoy.slice(0,4);
@@ -1587,16 +1589,16 @@ function rCal(){
     const mx0=Math.max(1,...Object.values(porDia).map(L=>sum(L.filter(calG)))), T=tot(R), dias=Object.values(porDia).filter(L=>L.some(calG)).length;
     let cells=""; for(let i=0;i<off;i++) cells+=`<span></span>`;
     for(let d=1; d<=dIn; d++){ const L=porDia[d]||[], g=sum(L.filter(calG)), ii=sum(L.filter(calI)), f=ym+"-"+pad(d), hoy=f===S.hoy, fut=f>S.hoy;
-      cells+=`<button type="button" class="cl-d ${hoy?"hoy":""} ${fut?"fut":""}" data-cd="${f}" style="${g? `--h:${(0.10+0.45*g/mx0).toFixed(2)}`:""}"><b>${d}</b>${g? `<i class="neg">−${kfmt(g)}</i>`:""}${ii? `<i class="pos priv">+${kfmt(ii)}</i>`:""}${!g&&!ii&&!fut? `<i class="muted">·</i>`:""}</button>`; }
+      cells+=`<button type="button" class="cl-d ${hoy?"hoy":""} ${fut?"fut":""}" data-cd="${f}" style="${g? `--h:${(0.10+0.45*g/mx0).toFixed(2)}`:""}"><b>${d}</b>${g? `<i class="neg">−${kfull(g)}</i>`:""}${ii? `<i class="pos priv">+${kfull(ii)}</i>`:""}${!g&&!ii&&!fut? `<i class="muted">·</i>`:""}</button>`; }
     return `<div class="card cl"><div class="cl-nav"><button type="button" data-cn="-1">‹</button><button type="button" class="cl-t" data-cz="${ym}">${mLabel(ym)} <span class="small muted">🔍</span></button><button type="button" data-cn="1">›</button></div>
       <div class="cl-g">${["L","M","M","J","V","S","D"].map(x=>`<span class="cl-w">${x}</span>`).join("")}${cells}</div>
       <div class="cl-f"><div><small>Gastos del mes</small><b class="neg">−${mx2(T.g)}</b></div><div><small>Ingresos</small><b class="pos priv">+${mx2(T.i)}</b></div><div><small>Días con gasto</small><b>${dias}</b></div></div>
-      <div class="small muted">Toca un día o el nombre del mes para ver el detalle.</div></div>`; };
+      <div class="small muted">En cada día el monto va al peso; toca el día o el nombre del mes para ver el detalle con centavos.</div></div>`; };
   const anioGrid=()=>{ const R=S.movs.filter(m=>m.Fecha.startsWith(String(y))), M={}; R.forEach(m=>{ const k=+m.Fecha.slice(5,7); (M[k]=M[k]||[]).push(m); });
     const mx0=Math.max(1,...Object.values(M).map(L=>sum(L.filter(calG)))), T=tot(R);
     return `<div class="card cl"><div class="cl-nav"><button type="button" data-cy="-1">‹</button><button type="button" class="cl-t" data-cz="${y}">${y} <span class="small muted">🔍</span></button><button type="button" data-cy="1">›</button></div>
       <div class="cl-y">${MES_C.map((n,i)=>{ const L=M[i+1]||[], g=sum(L.filter(calG)), ii=sum(L.filter(calI)), k=y+"-"+pad(i+1), sel=modo==="ambos"&&k===ym, fut=k>S.hoy.slice(0,7);
-        return `<button type="button" class="cl-m ${sel?"sel":""} ${fut?"fut":""} ${k===S.hoy.slice(0,7)?"hoy":""}" data-cm="${k}" style="${g? `--h:${(0.10+0.45*g/mx0).toFixed(2)}`:""}"><b>${n}</b>${g? `<i class="neg">−${kfmt(g)}</i>`:""}${ii? `<i class="pos priv">+${kfmt(ii)}</i>`:""}</button>`; }).join("")}</div>
+        return `<button type="button" class="cl-m ${sel?"sel":""} ${fut?"fut":""} ${k===S.hoy.slice(0,7)?"hoy":""}" data-cm="${k}" style="${g? `--h:${(0.10+0.45*g/mx0).toFixed(2)}`:""}"><b>${n}</b>${g? `<i class="neg">−${mx2(g).replace("−","")}</i>`:""}${ii? `<i class="pos priv">+${mx2(ii)}</i>`:""}</button>`; }).join("")}</div>
       <div class="cl-f"><div><small>Gastos ${y}</small><b class="neg">−${mx2(T.g)}</b></div><div><small>Ingresos</small><b class="pos priv">+${mx2(T.i)}</b></div><div><small>Neto</small><b class="${T.i-T.g<0?"neg":"pos"} priv">${mx2(T.i-T.g)}</b></div></div>
       <div class="small muted">${modo==="ambos"? "Toca un mes para ver sus días abajo; 🔍 en el título abre el detalle del año." : "Toca un mes o el año para ver el detalle."}</div></div>`; };
   el.innerHTML=`<div class="seg" style="margin-bottom:8px">${[["mes","Mes · días"],["anio","Año · meses"],["ambos","Ambos"]].map(([k,l])=>`<button data-cmodo="${k}" class="${modo===k?"on":""}">${l}</button>`).join("")}</div>
@@ -2420,10 +2422,10 @@ function tipo(t, keep){
   const L = {Gasto:["Pagado con",""], Ingreso:["","Entra a"], "Pago tarjeta":["Pagado desde","Tarjeta que pagas"], Transferencia:["Sale de","Llega a"], "Inversión":[$("#fInvM").value==="Retiro"?"Cuenta que recibe":"Sale de",""]}[t];
   if(L[0]) $("#fCtaL").textContent=L[0]; if(L[1]) $("#fDstL").textContent=L[1];
   const LK=F.lock||{};
-  $("#fCta").innerHTML = ctaOpts(t==="Pago tarjeta"? ["Efectivo","Débito","Crédito","Fondo","Tenate","Ahorro"] : null, LK.cta||cuenta, LK.cta) + (t==="Pago tarjeta"&&!LK.cta? insOptsPago(cuenta) : "");
+  $("#fCta").innerHTML = ctaOpts(t==="Pago tarjeta"? ["Efectivo","Débito","Crédito","Fondo","Tenate","Ahorro"] : null, LK.cta||cuenta, LK.cta) + (t==="Pago tarjeta"&&!LK.cta? insOptsPago(cuenta) : t==="Transferencia"&&!LK.cta? insOpts(cuenta) : "");
   let dst = $("#fDst").value || F.dst;
   if(t==="Ingreso" && !dst){ const fu=$("#fFuente").value; dst = /vales/i.test(fu)? "Vales de despensa" : /tenate/i.test(fu)? CAJA_T : (S.d.cuentas.find(c=>c.Tipo==="Débito")||{}).Cuenta; }
-  $("#fDst").innerHTML = (t==="Ingreso"&&!LK.dst? ingCtaOpts(dst) : ctaOpts(t==="Pago tarjeta"? ["Crédito","Departamental"] : null, LK.dst||dst, LK.dst)) + (t==="Ingreso"&&!LK.dst? insOpts(F.edit&&F.edit.Instrumento&&!F.edit.CuentaDestino? INV_PRE+F.edit.Instrumento : dst) : "");
+  $("#fDst").innerHTML = (t==="Ingreso"&&!LK.dst? ingCtaOpts(dst) : ctaOpts(t==="Pago tarjeta"? ["Crédito","Departamental"] : null, LK.dst||dst, LK.dst)) + (t==="Ingreso"&&!LK.dst? insOpts(F.edit&&F.edit.Instrumento&&!F.edit.CuentaDestino? INV_PRE+F.edit.Instrumento : dst) : t==="Transferencia"&&!LK.dst? insOpts(dst) : "");
   renderPicks();
   $("#dlSub").innerHTML = (S.cats[$("#fCat").value]||[]).map(s=>`<option value="${esc(s)}">`).join("");
   $("#fVeh").innerHTML = (LK.veh?[LK.veh]:S.vehs).map(v=>`<button type="button" class="chip ${F.veh===v?"on":""}" data-v="${esc(v)}">${esc(v)}</button>`).join("");
@@ -3085,6 +3087,8 @@ function insAcciones(ins){
   // Movimientos del instrumento: inversiones registradas + ingresos que entraron directo a él (ahorro de catorcena, El Tenate, extras…)
   const r=saldosInversion()[ins]||{saldo:0};
   const L=S.movs.filter(m=>m.Instrumento===ins && ((m.Tipo==="Inversión" && !/Automático por ingreso/i.test(m.Nota||"")) || (m.Tipo==="Ingreso" && esInvDirecto(m)) || (m.Tipo==="Pago tarjeta"&&!m.Cuenta)))
+    .concat(S.movs.filter(m=>m.Tipo==="Transferencia"&&(m.Cuenta===INV_PRE+ins||m.CuentaDestino===INV_PRE+ins)).map(m=>{ const sale=m.Cuenta===INV_PRE+ins;
+      return Object.assign(Object.create(m),{MovInversion:sale?"Retiro":"Aportación",_et:(sale?"Traspaso a ":"Traspaso desde ")+String(sale?m.CuentaDestino:m.Cuenta).replace(INV_PRE,""),_tr:1}); }))
     .concat((()=>{ const eg=efGuard(); if(!eg||eg.Instrumento!==ins) return [];
       // Efectivo guardado: también los traspasos a/desde la cuenta Ahorro (ej. retiro de Nu) y lo que pagaste con él
       return S.movs.filter(m=>m.Instrumento!==ins).map(m=>{ if(gastoDeGuardado(m)) return Object.assign(Object.create(m),{MovInversion:"Retiro",_et:"Gasto · "+(m.Descripcion||m.Categoria||""),_g:1});
@@ -3294,6 +3298,7 @@ const INV_PRE="INV:";
 function ingTipos(){ const f=$("#fFuente").value; return ["Débito","Efectivo","Fondo",...(esTenate(f)?["Tenate"]:[]),...(f===VALES?["Vales"]:[])]; }
 function ingCtaOpts(sel){ const T=ingTipos(), c=S.cta[sel]; if(c&&!T.includes(c.Tipo)) T.push(c.Tipo); return ctaOpts(T,sel); }
 function insOptsPago(sel){ const L=(S.ins||[]).filter(i=>i.Tipo!=="Efectivo"); if(!L.length) return ""; return `<optgroup label="Inversión">${L.map(i=>{ const v=INV_PRE+i.Instrumento; return `<option value="${esc(v)}"${v===sel?" selected":""}>${esc(i.Instrumento)}</option>`; }).join("")}</optgroup>`; }
+function auto0(o){ return !$("#fDesc").value.trim(); }
 function insOpts(sel){ if(!S.ins||!S.ins.length) return ""; return `<optgroup label="Inversión">${S.ins.map(i=>{ const v=INV_PRE+i.Instrumento; return `<option value="${esc(v)}"${v===sel?" selected":""}>${esc(i.Instrumento)}</option>`; }).join("")}</optgroup>`; }
 function destLabel(m){ return m.CuentaDestino || (m.Instrumento? "📈 "+m.Instrumento : "Sin cuenta"); }
 function quitarAutoInv(id,p){ const L=S.movs.filter(m=>m.Tipo==="Inversión"&&String(m.Nota||"").includes("Automático por ingreso "+id));
@@ -3733,7 +3738,13 @@ function submit(again){
     if(String(o.CuentaDestino).startsWith(INV_PRE)){ if(F.edit){ const ins=o.CuentaDestino.slice(INV_PRE.length); o.CuentaDestino=""; o.Instrumento=ins; } else { const ap=aplicarDestInv(o); if(ap){ S.movs.push(ap); const pp=pend(); pp.push({op:"save",o:ap}); setPend(pp); } } }
     if(sepX){ S.movs.push(sepX); const pp=pend(); pp.push({op:"save",o:sepX}); setPend(pp); setTimeout(()=>toast("Separado: "+mx2(sepX.Monto)+" a "+sepX.Fuente),1600); } }
   else if(t==="Pago tarjeta"||t==="Transferencia"){ o.Cuenta=v("#fCta"); o.CuentaDestino=v("#fDst"); if(!o.Cuenta||!o.CuentaDestino) return e.textContent="Elige origen y destino."; if(o.Cuenta===o.CuentaDestino&&t!=="Pago tarjeta") return e.textContent="Origen y destino deben ser distintos."; if(!o.Descripcion) o.Descripcion=t+" "+o.CuentaDestino;
-    o.Instrumento=""; if(t==="Pago tarjeta"&&String(o.Cuenta).startsWith(INV_PRE)){ o.Instrumento=o.Cuenta.slice(INV_PRE.length); o.Cuenta=""; o.Nota=(o.Nota&&!/Pagado desde inversión/.test(o.Nota)? o.Nota+" · ":(o.Nota||""))+(/Pagado desde inversión/.test(o.Nota||"")?"":"Pagado desde inversión"); } }
+    o.Instrumento="";
+    /* Entre cuentas e inversiones: cuenta → inversión = aportación; inversión → cuenta = retiro; inversión → inversión = traspaso entre las dos */
+    if(t==="Transferencia"){ const ai=String(o.Cuenta).startsWith(INV_PRE), di=String(o.CuentaDestino).startsWith(INV_PRE), nA=String(o.Cuenta).slice(INV_PRE.length), nD=String(o.CuentaDestino).slice(INV_PRE.length);
+      if(ai!==di){ const auto=!$("#fDesc").value.trim(); o.Tipo="Inversión"; o.MovInversion= di? "Aportación":"Retiro"; o.Instrumento= di? nD : nA; o.Cuenta= di? o.Cuenta : o.CuentaDestino; o.CuentaDestino="";
+        if(auto) o.Descripcion= di? o.Cuenta+" → "+nD : nA+" → "+o.Cuenta; o.Nota=(o.Nota? o.Nota+" · ":"")+"Movido entre cuentas"; }
+      else if(ai&&di&&auto0(o)) o.Descripcion=nA+" → "+nD; }
+    if(t==="Pago tarjeta"&&String(o.Cuenta).startsWith(INV_PRE)){ o.Instrumento=o.Cuenta.slice(INV_PRE.length); o.Cuenta=""; o.Nota=(o.Nota&&!/Pagado desde inversión/.test(o.Nota)? o.Nota+" · ":(o.Nota||""))+(/Pagado desde inversión/.test(o.Nota||"")?"":"Pagado desde inversión"); } }
   else if(t==="Inversión"){ o.MovInversion=v("#fInvM"); o.Instrumento=v("#fIns"); if(!o.Instrumento) return e.textContent="Elige el instrumento."; if(o.MovInversion!=="Rendimiento"){ o.Cuenta=v("#fCta"); if(!o.Cuenta) return e.textContent="Elige la cuenta."; } if(!o.Descripcion) o.Descripcion=o.MovInversion+" "+o.Instrumento; }
   if(F.edit){ ["Origen","ConceptoExcel","Registrado","Usuario"].forEach(k=>{ if(F.edit[k]!==undefined) o[k]=F.edit[k]; }); }
   if(t==="Gasto" && F.ticket && S.cta[o.Cuenta]?.Tipo==="Vales"){ o.Ticket=F.ticket; guardarTicketLocal(o); }
@@ -4091,7 +4102,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.06-100";
+const APP_BUILD="2026.12.07-101";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
