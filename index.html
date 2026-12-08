@@ -619,6 +619,7 @@ details.mas .f{margin-top:6px}
 .cl-y{display:grid;grid-template-columns:repeat(3,1fr);gap:6px} .cl-m{min-height:64px} .cl-m i{font-size:11.5px}
 .cl-f{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;border-top:1px solid var(--line);padding-top:8px} .cl-f div{display:flex;flex-direction:column} .cl-f small{color:var(--muted);font-size:11px} .cl-f b{font-size:14px}
 .cl-ch{display:grid;grid-template-columns:1fr 1fr;gap:8px} .cl-ch button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;border-radius:14px;background:var(--bg);font:inherit;color:inherit;text-align:left;border:1px solid var(--line)} .cl-ch b{font-size:18px}
+#fTipo{flex-wrap:wrap;overflow:visible} #fTipo .chip{padding-left:12px;padding-right:12px}
 .mon-mini{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);cursor:pointer;font:inherit;color:inherit} .mon-mini .grow{flex:1;display:flex;flex-direction:column;gap:1px} .mon-mini b{font-size:20px} .mon-ic{font-size:26px}
 .mon-row{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;font:inherit;color:inherit;cursor:pointer} .mon-row:first-child{border-top:0} .mon-row .grow{min-width:0;flex:1} .mon-row .r{text-align:right;white-space:nowrap}
 .plz{padding:12px 0;border-top:1px solid var(--line)} .plz:first-of-type{border-top:0} .plz-h{padding:8px 0;border-top:1px dashed var(--line)}
@@ -758,7 +759,7 @@ main.scrolled .filt .search{padding-top:9px;padding-bottom:9px}
     <button type="button" class="chip" data-t="Gasto">Gasto</button>
     <button type="button" class="chip" data-t="Ingreso">Ingreso</button>
     <button type="button" class="chip" data-t="Pago tarjeta">Pago de tarjeta</button>
-    <button type="button" class="chip" data-t="Transferencia">Transferencia</button>
+    <button type="button" class="chip" data-t="Transferencia">🔁 Mover</button>
     <button type="button" class="chip" data-t="Inversión">Inversión</button>
   </div>
   <div class="f"><label for="fMonto">Monto</label><input class="monto" id="fMonto" type="number" inputmode="decimal" step="0.01" min="0" placeholder="$0"></div>
@@ -2011,7 +2012,7 @@ function renderSub(){
           <div class="acc-k">${kpi}</div>${util}
           ${cr&&lim? `<div class="small muted">Gastado ${esc(pl.toLowerCase())}: <b>${mx(gp)}</b></div>`:""}${fechas}
           ${msiPend[n]? `<div class="small warn">Meses sin intereses por pagar: ${mx(msiPend[n])}</div>`:""}
-          <div class="acc-a"><button class="btn sm" data-det="${esc(n)}">Ver desglose ›</button>${ctaPres&&n===ctaPres.Cuenta? `<button class="btn sm" data-goto="arqueo">💵 Contar efectivo</button>`:""}${cr? `<button class="btn sm" data-pagar="${esc(n)}">Registrar pago</button>`:""}${t==="Ahorro"? `<button class="btn sm" data-ainv="1">📈 Pasar a inversión</button>`:""}${t==="Tenate"&&s0>=1? `<button class="btn sm primary" data-ainv="${esc(n)}">📈 Pasar a inversión o efectivo</button><button class="btn sm" data-cuad0="${esc(n)}">✅ Cuadrar en $0</button>`:""}</div></div>`; }).join("")}</div>`; }).join("");
+          <div class="acc-a"><button class="btn sm" data-det="${esc(n)}">Ver desglose ›</button>${!cr&&t!=="Vales"&&t!=="Departamental"? `<button class="btn sm" data-mover="${esc(n)}">🔁 Mover</button>`:""}${ctaPres&&n===ctaPres.Cuenta? `<button class="btn sm" data-goto="arqueo">💵 Contar efectivo</button>`:""}${cr? `<button class="btn sm" data-pagar="${esc(n)}">Registrar pago</button>`:""}${t==="Ahorro"? `<button class="btn sm" data-ainv="1">📈 Pasar a inversión</button>`:""}${t==="Tenate"&&s0>=1? `<button class="btn sm primary" data-ainv="${esc(n)}">📈 Pasar a inversión o efectivo</button><button class="btn sm" data-cuad0="${esc(n)}">✅ Cuadrar en $0</button>`:""}</div></div>`; }).join("")}</div>`; }).join("");
     $$("[data-ainv]",el).forEach(x=>x.onclick=()=>moverAInversion(x.dataset.ainv==="1"? null : "CTA:"+x.dataset.ainv));
     $$("#ctPer button",el).forEach(x=>x.onclick=()=>{ F2.per=x.dataset.p; renderSub(); });
     $$("[data-ct]",el).forEach(x=>x.onclick=()=>{ F2.tipo=x.dataset.ct; renderSub(); });
@@ -2021,6 +2022,7 @@ function renderSub(){
       api("cuadrarCuenta",n,0,S.hoy).then(()=>{ c.SaldoInicial=0; c.FechaSaldo=S.hoy; toast(n+" cuadrada en $0. No se movió dinero de ninguna cuenta."); renderSub(); })
         .catch(er=>{ c.SaldoInicial=prev.s; c.FechaSaldo=prev.f; x.disabled=false; x.textContent="✅ Cuadrar en $0"; toast("No se pudo: "+(er.message||er)+(gsViejo()? " · Publica el nuevo Code.gs":"")); }); });
     $$("[data-pagar]",el).forEach(x=>x.onclick=()=>openForm({Tipo:"Pago tarjeta", CuentaDestino:x.dataset.pagar},{dst:x.dataset.pagar}));
+    $$("[data-mover]",el).forEach(x=>x.onclick=()=>openForm({Tipo:"Transferencia", Cuenta:x.dataset.mover}));
     $$("[data-det]",el).forEach(x=>x.onclick=()=>{ S.ctaDet=x.dataset.det; S.ctaPer=F2.per; openSub("ctadet"); });
     $$("[data-goto]",el).forEach(x=>x.onclick=()=>openSub(x.dataset.goto));
   }
@@ -4102,7 +4104,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.07-101";
+const APP_BUILD="2026.12.07-102";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
