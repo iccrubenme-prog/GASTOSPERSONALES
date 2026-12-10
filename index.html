@@ -1170,8 +1170,18 @@ function propinasHTML(rows,etq){ const L=rows.filter(m=>propinaDe(m)>0); if(!L.l
     ${barsHTML(G,P)}
     <div class="list">${L.slice(0,5).map(m=>`<div class="between small" style="padding:3px 0"><span>${sDate(m.Fecha)} · ${esc(m.Descripcion||"")}</span><span>${mx2(propinaDe(m))} <span class="muted">de ${mx2(m.Monto)}</span></span></div>`).join("")}</div></div>`; }
 function cubreFondo(m){ return m.Cuenta===FONDO || m.CubreFondo==="Sí"; }
-function esPrest(f){ return S.fTipo[f]==="Prestación" && f!==VALES; }
-function esExtra(f){ return S.fTipo[f]==="Extra" || (!S.fTipo[f] && f!==NOMINA && f!==VALES); }
+/* Tipo de una fuente de ingreso. Las prestaciones de ley (aguinaldo, utilidades/PTU, prima vacacional, bono, fondo de ahorro)
+   cuentan como Prestación aunque en la hoja FUENTES estén vacías, como "Extra" o escritas distinto (mayúsculas, acentos) */
+const PREST_RE=/aguinaldo|utilidad|ptu|prima|vacaci|bono|fondo de ahorro|prestaci/i;
+function fuenteTipo(f){ if(!f) return ""; let t=S.fTipo[f];
+  if(!t){ const k=String(f).trim().toLowerCase(); const e=Object.keys(S.fTipo).find(x=>x.trim().toLowerCase()===k); if(e) t=S.fTipo[e]; }
+  if((!t||t==="Extra") && f!==VALES && f!==NOMINA && PREST_RE.test(f)) return "Prestación";
+  return t||""; }
+function esPrest(f){ return f!==VALES && fuenteTipo(f)==="Prestación"; }
+function esExtra(f){ const t=fuenteTipo(f); return t==="Extra" || (!t && f!==NOMINA && f!==VALES); }
+/* Concepto para comparar prestaciones: si la fuente es genérica, se toma del concepto (ej. "Otras prestaciones" con concepto "Aguinaldo") */
+function concPrest(m){ const t=(m.Fuente||"")+" "+(m.Descripcion||"");
+  return /aguinaldo/i.test(t)? "Aguinaldo" : /utilidad|ptu/i.test(t)? "Utilidades (PTU)" : /vacaci|prima/i.test(t)? "Vacaciones / prima" : /^bono|bono/i.test(m.Fuente||"")? (m.Fuente||"Bono") : m.Fuente||"Otro"; }
 function catRes(c){
   const r=inRange(c.Inicio,c.Fin);
   const gas=r.filter(m=>m.Tipo==="Gasto"&&!pagoVales(m));
@@ -2186,7 +2196,18 @@ function renderSub(){
   }
 }
 
-function totalDinero(){ const s=saldosInversion(); const rows=Object.values(s); const T=rows.reduce((a,r)=>a+r.saldo,0); return {T, porTipo:group(rows.map(r=>({Monto:r.saldo,Tipo:r.i.Tipo})),"Tipo")}; }
+/* Lo que tienes hoy: inversiones + vales + efectivo real (arqueo) + débito. Es el mismo total en Inicio, Ahorros y ¿Dónde está mi dinero? */
+function dineroHoy(){ const b=saldosCuentas();
+  const ef=S.d.cuentas.filter(k=>k.Tipo==="Efectivo"), deb=S.d.cuentas.filter(k=>k.Tipo==="Débito");
+  const EF=ef.reduce((a,k)=>a+(b[k.Cuenta]||0),0), DEB=deb.reduce((a,k)=>a+(b[k.Cuenta]||0),0);
+  const ua=arqOrden().slice(-1)[0], aT=ua? (()=>{ const x=/^A([0-9A-Z]{8})/.exec(String(ua.ID||"")); const t=x? parseInt(x[1],36):0; return t>1.5e12? t:0; })() : 0;
+  const despArq=m=>!ua? false : m.Fecha>ua.Fecha || (m.Fecha===ua.Fecha && aT && movT(m)>aT);
+  const EFr= ua? Math.round((+ua.Contado + S.movs.filter(despArq).reduce((a,m)=>a+effects(m).filter(e=>ef.some(k=>k.Cuenta===e[0])).reduce((x,e)=>x+e[1],0),0))*100)/100 : EF;
+  const rows=Object.values(saldosInversion()), INV=rows.reduce((a,r)=>a+r.saldo,0), VAL=valesSaldo();
+  return {b, ef, deb, EF, DEB, ua, EFr, rows, INV, VAL, TEN:Math.round((INV+VAL+EFr+DEB)*100)/100}; }
+function totalDinero(){ const D=dineroHoy();
+  const porTipo=group(D.rows.map(r=>({Monto:r.saldo,Tipo:r.i.Tipo})),"Tipo").concat([["Vales",D.VAL],["Efectivo (arqueo)",D.EFr],["Débito",D.DEB]].filter(x=>Math.abs(x[1])>=0.005)).sort((a,b)=>b[1]-a[1]);
+  return {T:D.TEN, porTipo}; }
 function ahorroChart(serie){
   if(serie.length<2) return "";
   const W=320,Hh=150,L=40,Rr=8,T=10,B=22, n=serie.length;
@@ -3280,7 +3301,7 @@ function fondoCmp(box, y0){
   const T=filas.reduce((a,f)=>a+sum(f.c),0), TP=filas.reduce((a,f)=>a+sum(f.p),0);
   // por concepto del año (Bono, Utilidades, Fondo de ahorro…)
   const cfin=esAct? y+"-"+lim : y+"-12-31", pfin=esAct? yp+"-"+lim : yp+"-12-31", cy=en(y+"-01-01",cfin), py=en(yp+"-01-01",pfin);
-  const fu=[...new Set(cy.concat(py).map(m=>m.Fuente||"Otro"))].map(f=>({l:f, c:cy.filter(m=>(m.Fuente||"Otro")===f), p:py.filter(m=>(m.Fuente||"Otro")===f), lp:yp+(esAct?" a la misma fecha":"")})).sort((a,b)=>sum(b.c)+sum(b.p)-sum(a.c)-sum(a.p));
+  const fu=[...new Set(cy.concat(py).map(concPrest))].map(f=>({l:f, c:cy.filter(m=>concPrest(m)===f), p:py.filter(m=>concPrest(m)===f), lp:yp+(esAct?" a la misma fecha":"")})).sort((a,b)=>sum(b.c)+sum(b.p)-sum(a.c)-sum(a.p));
   S.fcmRows={f:filas, u:fu};
   const tabla=(A,k,cab1,cab2,cab3,tot)=>`<div class="tbl"><table class="compacta" style="font-size:12px"><thead><tr><th>${cab1}</th><th class="n">${cab2}</th><th class="n">${cab3}</th><th class="n">Dif. $</th><th class="n">Var.</th></tr></thead><tbody>
     ${A.map((f,i)=>`<tr data-fc="${k}:${i}" style="cursor:pointer"><td>${esc(String(f.l))} <span class="muted small">›</span></td><td class="n">${nmx(sum(f.c))}</td><td class="n muted">${nmx(sum(f.p))}</td>${varTxt(sum(f.c),sum(f.p),"sube")}</tr>`).join("")}
@@ -3297,10 +3318,10 @@ function fondoCmp(box, y0){
 /* Concepto en filas, años en columnas: cada celda con su monto y la variación vs el año anterior ($ y %) */
 function fondoMatriz(box,y0,ING,en,lim){
   const M=S.fcm, yH=+S.hoy.slice(0,4), ys=[...new Set(ING.map(m=>+m.Fecha.slice(0,4)))].sort((a,b)=>a-b);
-  const fu=[...new Set(ING.map(m=>m.Fuente||"Otro"))];
+  const fu=[...new Set(ING.map(concPrest))];
   // año en curso: a la fecha; su comparación es contra el año anterior a la misma fecha
   const rng=(a,cmpAct)=>{ const act=a===yH||cmpAct; return [a+"-01-01", act? a+"-"+lim : a+"-12-31"]; };
-  const cel=(f,a,cmpAct)=>{ const [x,z]=rng(a,cmpAct); return en(x,z).filter(m=>f==null||(m.Fuente||"Otro")===f); };
+  const cel=(f,a,cmpAct)=>{ const [x,z]=rng(a,cmpAct); return en(x,z).filter(m=>f==null||concPrest(m)===f); };
   const tot=f=>ys.reduce((t,a)=>t+sum(cel(f,a)),0);
   fu.sort((a,b)=>tot(b)-tot(a));
   const td=(f,a)=>{ const C=cel(f,a), c=sum(C), act=a===yH, P=ys.includes(a-1)||a-1>=ys[0]? cel(f,a-1,act) : null, pv=P? sum(P):null;
@@ -4045,12 +4066,7 @@ function efDeDonde(){
 }
 function renderDinero(el){
   const b=saldosCuentas(), c=catorcenaActual(S.hoy), q=c? catRes(c).queda : 0;
-  const ef=S.d.cuentas.filter(k=>k.Tipo==="Efectivo"), deb=S.d.cuentas.filter(k=>k.Tipo==="Débito");
-  const EF=ef.reduce((a,k)=>a+(b[k.Cuenta]||0),0), DEB=deb.reduce((a,k)=>a+(b[k.Cuenta]||0),0);
-  /* Efectivo real = lo que contaste en tu último arqueo + lo que entró/salió de Efectivo después (no el saldo calculado) */
-  const ua=arqOrden().slice(-1)[0], aT=ua? (()=>{ const x=/^A([0-9A-Z]{8})/.exec(String(ua.ID||"")); const t=x? parseInt(x[1],36):0; return t>1.5e12? t:0; })() : 0;
-  const despArq=m=>!ua? false : m.Fecha>ua.Fecha || (m.Fecha===ua.Fecha && aT && movT(m)>aT);
-  const EFr= ua? Math.round((+ua.Contado + S.movs.filter(despArq).reduce((a,m)=>a+effects(m).filter(e=>ef.some(k=>k.Cuenta===e[0])).reduce((x,e)=>x+e[1],0),0))*100)/100 : EF;
+  const DH=dineroHoy(), ef=DH.ef, deb=DH.deb, EF=DH.EF, DEB=DH.DEB, ua=DH.ua, EFr=DH.EFr;
   const LIQ=EFr+DEB;   // el efectivo que cuenta es el de tu arqueo, no el calculado
   const DEUt=S.d.cuentas.filter(k=>k.Tipo==="Crédito"||k.Tipo==="Departamental").reduce((a,k)=>a+Math.max(0,-(b[k.Cuenta]||0)),0);
   const PIi=presInvHoy(), PIt=PIi.reduce((s,r)=>s+r.v,0), LIQg=LIQ+PIt;   // presupuesto guardado en inversiones también es para gastar
@@ -4058,9 +4074,9 @@ function renderDinero(el){
   const libre=Math.min(LIQg,Math.max(q,0)), resto=Math.max(0,LIQg-libre), apart=Math.min(resto,DEUt), sobr=Math.min(resto-apart, Math.max(0,EFr));
   const s=saldosInversion(), all=Object.values(s), gOf=r=>String(r.i.Grupo||"").trim()||r.i.Instrumento, G={};
   all.forEach(r=>{ if(Math.abs(r.saldo)<0.005) return; const k=gOf(r); (G[k]=G[k]||{t:0,L:[]}); G[k].t+=r.saldo; G[k].L.push(r); });
-  const INV=all.reduce((a,r)=>a+r.saldo,0), VAL=valesSaldo(), FON=ahorrosAnio(S.hoy.slice(0,4)).fondo;
+  const INV=DH.INV, VAL=DH.VAL, FON=ahorrosAnio(S.hoy.slice(0,4)).fondo;
   const cr=S.d.cuentas.filter(k=>k.Tipo==="Crédito"||k.Tipo==="Departamental"), DEU=cr.reduce((a,k)=>a+Math.max(0,-(b[k.Cuenta]||0)),0);
-  const TEN=Math.round((INV+VAL+EFr+DEB)*100)/100, NETO=TEN-DEU;
+  const TEN=DH.TEN, NETO=TEN-DEU;
   const row=(ic,t,sub,v,cls)=>`<div class="dn-row"><span class="ic">${ic}</span><span class="t">${t}${sub? `<small>${sub}</small>`:""}</span><b class="${cls||""}">${mx2(v)}</b></div>`;
   el.innerHTML=`<div class="card hero priv"><div class="small muted">🗺️ Lo que tienes hoy</div><div class="big">${mx2(TEN)}</div>
       <div class="between small"><span>📈 Inversiones y ahorro</span><b>${mx2(INV)}</b></div>
@@ -4205,7 +4221,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.09-107";
+const APP_BUILD="2026.12.10-109";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
