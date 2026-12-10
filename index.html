@@ -620,6 +620,8 @@ details.mas .f{margin-top:6px}
 .cl-f{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;border-top:1px solid var(--line);padding-top:8px} .cl-f div{display:flex;flex-direction:column} .cl-f small{color:var(--muted);font-size:11px} .cl-f b{font-size:14px}
 .cl-ch{display:grid;grid-template-columns:1fr 1fr;gap:8px} .cl-ch button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;border-radius:14px;background:var(--bg);font:inherit;color:inherit;text-align:left;border:1px solid var(--line)} .cl-ch b{font-size:18px}
 #fTipo{flex-wrap:wrap;overflow:visible} #fTipo .chip{padding-left:12px;padding-right:12px}
+.mz{overflow-x:auto} .mz table{min-width:max-content} .mz th,.mz td{min-width:76px;vertical-align:top} .mz .mz-c{position:sticky;left:0;background:var(--card,#fff);z-index:1;min-width:110px;max-width:130px;white-space:normal;text-align:left}
+.mz thead .mz-c{background:inherit} .mz-v{font-size:10.5px;line-height:1.25;font-weight:600;margin-top:2px} .mz-t td{border-top:2px solid var(--primary)}
 .mon-mini{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);cursor:pointer;font:inherit;color:inherit} .mon-mini .grow{flex:1;display:flex;flex-direction:column;gap:1px} .mon-mini b{font-size:20px} .mon-ic{font-size:26px}
 .mon-row{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;font:inherit;color:inherit;cursor:pointer} .mon-row:first-child{border-top:0} .mon-row .grow{min-width:0;flex:1} .mon-row .r{text-align:right;white-space:nowrap}
 .plz{padding:12px 0;border-top:1px solid var(--line)} .plz:first-of-type{border-top:0} .plz-h{padding:8px 0;border-top:1px dashed var(--line)}
@@ -1327,7 +1329,7 @@ function hojaAhorroCat(c){
       <div class="card" style="padding:4px 12px"><div class="list">${L.map(m=>itemHTML(m,true)).join("")}</div></div>`:""}`);
 }
 function abrirZoom(k, titulo, rows, campo, cmp){
-  const esIng=rows.length&&rows.every(m=>m.Tipo==="Ingreso");
+  const esIng=(()=>{ const A=rows.length? rows : (cmp&&cmp.rows)||[]; return A.length&&A.every(m=>m.Tipo==="Ingreso"); })();
   const T=sum(rows), subs=group(rows, m=>m.Subcategoria||"Sin subcategoría"), desc=group(rows, m=>m.Descripcion||"—").slice(0,10);
   const meses=group(rows, m=>m.Fecha.slice(0,7)).sort((a,b)=>a[0]<b[0]?-1:1);
   const zk="z"+(++zoomN), tz=k+" · "+titulo, cats=group(rows, m=>m.Categoria||"Sin categoría");
@@ -1490,7 +1492,7 @@ function rInicio(){
   const last = S.movs.slice(0,8);
   $("#p-inicio").innerHTML = hero + kpis + `
     <div class="card"><div class="ini-h"><span class="ic b">🧭</span><h2>Accesos</h2></div><div class="ini-acc">${acc.map(([k,e,l])=>`<button data-acc="${k}"><span class="ic">${e}</span>${l}</button>`).join("")}</div></div>
-    <div class="card" style="padding:12px 12px 4px"><div class="ini-h"><span class="ic b">🕘</span><h2>Últimos movimientos</h2><button class="btn sm" id="verTodos">Ver todos</button></div><div class="list">${last.map(itemHTML).join("")||'<div class="empty">Sin movimientos</div>'}</div></div>`;
+    <div class="card" style="padding:12px 12px 4px"><div class="ini-h"><span class="ic b">🕘</span><h2>Últimos movimientos</h2><button class="btn sm" id="verTodos">Ver todos</button></div><div class="list">${(c&&+c.ApoyoFondo>0? colchonItem(c):"")+last.map(itemHTML).join("")||'<div class="empty">Sin movimientos</div>'}</div></div>`;
   $$("[data-acc]",$("#p-inicio")).forEach(b=>b.onclick=()=>openSub(b.dataset.acc));
   bindAvisos($("#p-inicio")); const inb=$("#iniNom"); if(inb) inb.onclick=()=>abrirNomina((nominaPendiente(c)||{}).monto);
   const gd=$("#goDet"); if(gd&&c) gd.onclick=()=>{ S.mvModo="cat"; S.mvCat=c.ID; S.filtro="todos"; S.q=""; go("movs"); };
@@ -1507,7 +1509,7 @@ function rInicio(){
     const o={ID:c.ID, ApoyoFondo:(+c.ApoyoFondo||0)+falta, PptoGastos:x.P+falta};
     api("saveCatorcena",o).then(()=>{ Object.assign(c,o); toast("Se pasaron "+mx(falta)+" del fondo a esta catorcena"); render(); })
       .catch(e=>{ cb.disabled=false; cb.textContent="Reintentar"; toast("No se guardó: "+(e.message||e)); }); }; }
-  bindItems($("#p-inicio"));
+  bindItems($("#p-inicio")); bindColchon($("#p-inicio"));
 }
 
 /* ================= Movimientos ================= */
@@ -1996,6 +1998,7 @@ function renderSub(){
     $$("[data-ainv]",el).forEach(x=>x.onclick=()=>moverAInversion(x.dataset.ainv==="1"? null : "CTA:"+x.dataset.ainv));
     $$("[data-goto]",el).forEach(b=>b.onclick=()=>openSub(b.dataset.goto));
     $$("[data-plan]",el).forEach(b=>b.onclick=()=>planForm(S.d.catorcenas.find(k=>k.ID===b.dataset.plan), renderSub));
+    const fc=document.createElement("div"); el.appendChild(fc); fondoCmp(fc, TODO? yHoy : +S.ahAnio);
   }
   if(k==="cuentas"){
     S.ctF=S.ctF||{per:"cat",tipo:"Todas"}; const F2=S.ctF;
@@ -2882,6 +2885,7 @@ function renderCtaDet(el){
       <div class="small" style="opacity:.85;margin-top:8px">Gastaste con ${esc(n===AHORRO?"Efectivo guardado":n)}</div>
       <div class="big">${mx2(T)}</div>
       <div class="small" style="opacity:.85">${g.length} ${g.length===1?"compra":"compras"}${g.length? " · promedio "+mx(T/g.length):""}</div>
+      ${colch.length? (()=>{ const ac=colch.reduce((a,c)=>a+(+c.ApoyoFondo||0),0); return `<div class="small" style="opacity:.95;margin-top:8px;border-top:1px solid rgb(255 255 255 / .25);padding-top:8px">🛟 Pasaste al presupuesto (colchón): <b>−${mx2(ac)}</b><br>Total que salió del fondo en el periodo: <b>${mx2(T+ac)}</b></div>`; })() : ""}
       ${insDet.length? `<div class="small priv" style="opacity:.95;margin-top:8px;border-top:1px solid rgb(255 255 255 / .25);padding-top:8px">💵 Saldo hoy${S.cta[n]&&n!==insDet[0]? " (cuenta "+mx2(saldosCuentas()[n]||0)+" + guardado "+mx2(salIns-ahIn)+")" : ""}: <b>${mx2((S.cta[n]&&!efIns.includes(n)&&!ahIn? (saldosCuentas()[n]||0) : 0)+salIns)}</b></div>`:""}</div>
     <div class="filt"><div class="chips" style="overflow-x:auto;flex-wrap:nowrap">${pers.map(([k,l])=>`<button class="chip ${S.ctaPer===k?"on":""}" data-per="${k}">${l}</button>`).join("")}</div></div>
     ${edoTC}${cuadreTC}
@@ -3249,6 +3253,72 @@ const addD=(f,n)=>{ const d=new Date(f+"T12:00"); d.setDate(d.getDate()+n); retu
 const kfm=v=>{ const a=Math.abs(v); return (v<0?"−":"")+(a>=1e6? (a/1e6).toFixed(1)+"M" : a>=1e3? Math.round(a/1e3)+"k" : Math.round(a)); };
 function enRango(a,b){ return S.movs.filter(m=>m.Fecha>=a&&m.Fecha<=b); }
 function statsP(rows,d){ const I=sum(rows.filter(m=>m.Tipo==="Ingreso"&&m.Fuente!==VALES)), G=sum(rows.filter(esGastoEf)); return {I,G,A:I-G,D:d? G/d:0}; }
+/* ===== Comparativo de lo que entra al fondo de ahorro (prestaciones): por año, mes y catorcena, en $ y % ===== */
+function fondoCmp(box, y0){
+  S.fcm=S.fcm||{modo:"anio"}; const M=S.fcm, y=y0, yp=y-1, hoy=S.hoy, esAct=y===+hoy.slice(0,4);
+  const ING=S.movs.filter(m=>m.Tipo==="Ingreso"&&esPrest(m.Fuente));
+  const en=(a,b)=>ING.filter(m=>m.Fecha>=a&&m.Fecha<=b);
+  const lim=hoy.slice(5);   // para el año en curso, el año pasado se compara a la misma fecha
+  let filas=[], tit="", nota="";
+  if(M.modo==="matriz") return fondoMatriz(box,y0,ING,en,lim);
+  if(M.modo==="anio"){
+    const ys=[...new Set(ING.map(m=>+m.Fecha.slice(0,4)))].sort(); tit="Por año";
+    filas=ys.map(a=>{ const act=a===+hoy.slice(0,4), fin=act? a+"-"+lim : a+"-12-31", pfin=act? (a-1)+"-"+lim : (a-1)+"-12-31";
+      return {l:a+(act?" (a la fecha)":""), c:en(a+"-01-01",fin), p:en((a-1)+"-01-01",pfin), lp:(a-1)+(act?" a la misma fecha":"")}; }).reverse();
+    nota="Cada año contra el anterior. El año en curso se compara contra el anterior a la misma fecha.";
+  } else if(M.modo==="mes"){
+    tit="Por mes · "+y+" vs "+yp;
+    for(let i=1;i<=12;i++){ const mm=pad(i), k=y+"-"+mm; if(esAct&&k>hoy.slice(0,7)) break;
+      filas.push({l:MES[i-1], c:en(k+"-01",finMes(k)), p:en(yp+"-"+mm+"-01",finMes(yp+"-"+mm)), lp:MES[i-1]+" "+yp}); }
+  } else {
+    tit="Por catorcena · "+y+" vs "+yp;
+    const cs=S.d.catorcenas.filter(k=>+k.Anio===y&&k.Inicio<=hoy).sort((a,b)=>+a.Num-+b.Num);
+    filas=cs.map(k=>{ const q=S.d.catorcenas.find(z=>+z.Anio===yp&&+z.Num===+k.Num);
+      return {l:"Cat. "+(+k.Num), c:en(k.Inicio,k.Fin), p:q? en(q.Inicio,q.Fin):[], lp:"catorcena "+(+k.Num)+" de "+yp}; });
+    nota="Cada catorcena contra la misma catorcena del año pasado.";
+  }
+  const T=filas.reduce((a,f)=>a+sum(f.c),0), TP=filas.reduce((a,f)=>a+sum(f.p),0);
+  // por concepto del año (Bono, Utilidades, Fondo de ahorro…)
+  const cfin=esAct? y+"-"+lim : y+"-12-31", pfin=esAct? yp+"-"+lim : yp+"-12-31", cy=en(y+"-01-01",cfin), py=en(yp+"-01-01",pfin);
+  const fu=[...new Set(cy.concat(py).map(m=>m.Fuente||"Otro"))].map(f=>({l:f, c:cy.filter(m=>(m.Fuente||"Otro")===f), p:py.filter(m=>(m.Fuente||"Otro")===f), lp:yp+(esAct?" a la misma fecha":"")})).sort((a,b)=>sum(b.c)+sum(b.p)-sum(a.c)-sum(a.p));
+  S.fcmRows={f:filas, u:fu};
+  const tabla=(A,k,cab1,cab2,cab3,tot)=>`<div class="tbl"><table class="compacta" style="font-size:12px"><thead><tr><th>${cab1}</th><th class="n">${cab2}</th><th class="n">${cab3}</th><th class="n">Dif. $</th><th class="n">Var.</th></tr></thead><tbody>
+    ${A.map((f,i)=>`<tr data-fc="${k}:${i}" style="cursor:pointer"><td>${esc(String(f.l))} <span class="muted small">›</span></td><td class="n">${nmx(sum(f.c))}</td><td class="n muted">${nmx(sum(f.p))}</td>${varTxt(sum(f.c),sum(f.p),"sube")}</tr>`).join("")}
+    ${tot? `<tr><td><b>Total</b></td><td class="n"><b>${nmx(tot[0])}</b></td><td class="n muted">${nmx(tot[1])}</td>${varTxt(tot[0],tot[1],"sube")}</tr>`:""}</tbody></table></div>`;
+  box.innerHTML=`<div class="card priv"><h2>📊 Lo que entró al fondo de ahorro</h2>
+    <div class="seg">${[["anio","Año"],["mes","Mes"],["cat","Catorcena"],["matriz","Concepto × año"]].map(([k,l])=>`<button data-fm="${k}" class="${M.modo===k?"on":""}">${l}</button>`).join("")}</div>
+    <div class="small muted">${tit}${nota? " · "+nota:""} Toca una fila para ver el detalle comparado.</div>
+    ${filas.length? tabla(filas,"f",M.modo==="anio"?"Año":M.modo==="mes"?"Mes":"Catorcena",M.modo==="anio"?"Monto":y,M.modo==="anio"?"Año ant.":yp, M.modo==="anio"? null : [T,TP]) : `<div class="empty">Sin ingresos al fondo en este periodo.</div>`}
+    ${fu.length? `<h2 style="margin-top:6px">Por concepto · ${y}${esAct?" a la fecha":""} vs ${yp}</h2>${tabla(fu,"u","Concepto",y,yp,[sum(cy),sum(py)])}`:""}</div>`;
+  $$("[data-fm]",box).forEach(b=>b.onclick=()=>{ M.modo=b.dataset.fm; fondoCmp(box,y0); });
+  $$("[data-fc]",box).forEach(r=>r.onclick=()=>{ const [k,i]=r.dataset.fc.split(":"), f=S.fcmRows[k][+i]; if(!f.c.length&&!f.p.length) return toast("Sin ingresos al fondo en ese periodo");
+    abrirZoom(String(f.l),"Fondo de ahorro",f.c,null,{rows:f.p,lab:f.lp}); });
+}
+/* Concepto en filas, años en columnas: cada celda con su monto y la variación vs el año anterior ($ y %) */
+function fondoMatriz(box,y0,ING,en,lim){
+  const M=S.fcm, yH=+S.hoy.slice(0,4), ys=[...new Set(ING.map(m=>+m.Fecha.slice(0,4)))].sort((a,b)=>a-b);
+  const fu=[...new Set(ING.map(m=>m.Fuente||"Otro"))];
+  // año en curso: a la fecha; su comparación es contra el año anterior a la misma fecha
+  const rng=(a,cmpAct)=>{ const act=a===yH||cmpAct; return [a+"-01-01", act? a+"-"+lim : a+"-12-31"]; };
+  const cel=(f,a,cmpAct)=>{ const [x,z]=rng(a,cmpAct); return en(x,z).filter(m=>f==null||(m.Fuente||"Otro")===f); };
+  const tot=f=>ys.reduce((t,a)=>t+sum(cel(f,a)),0);
+  fu.sort((a,b)=>tot(b)-tot(a));
+  const td=(f,a)=>{ const C=cel(f,a), c=sum(C), act=a===yH, P=ys.includes(a-1)||a-1>=ys[0]? cel(f,a-1,act) : null, pv=P? sum(P):null;
+    const dv= pv==null||(!c&&!pv)? "" : (()=>{ const d=c-pv; if(Math.abs(d)<0.5) return `<div class="mz-v muted">=</div>`; const ok=d>0;
+      return `<div class="mz-v ${ok?"pos":"neg"}">${ok?"+":"−"}${nmx(Math.abs(d))}<br>${pv? (ok?"▲":"▼")+Math.abs(Math.round(d/pv*100))+"%" : "nuevo"}</div>`; })();
+    return `<td class="n" data-mz="${esc(f==null?"":f)}|${a}" style="cursor:pointer"><b>${c? nmx(c):"—"}</b>${dv}</td>`; };
+  box.innerHTML=`<div class="card priv"><h2>📊 Lo que entró al fondo de ahorro</h2>
+    <div class="seg">${[["anio","Año"],["mes","Mes"],["cat","Catorcena"],["matriz","Concepto × año"]].map(([k,l])=>`<button data-fm="${k}" class="${M.modo===k?"on":""}">${l}</button>`).join("")}</div>
+    <div class="small muted">Cada celda: lo que entró ese año y, abajo, la variación contra el año anterior. ${ys.includes(yH)? yH+" va a la fecha y se compara contra "+(yH-1)+" a la misma fecha. ":""}Desliza a la derecha para ver todos los años; toca una celda para ver el detalle.</div>
+    ${ys.length? `<div class="tbl mz"><table class="compacta" style="font-size:12px"><thead><tr><th class="mz-c">Concepto</th>${ys.map(a=>`<th class="n">${a}${a===yH?"*":""}</th>`).join("")}</tr></thead><tbody>
+      ${fu.map(f=>`<tr><td class="mz-c">${esc(f)}</td>${ys.map(a=>td(f,a)).join("")}</tr>`).join("")}
+      <tr class="mz-t"><td class="mz-c"><b>Total</b></td>${ys.map(a=>td(null,a)).join("")}</tr></tbody></table></div>
+      ${ys.includes(yH)? `<div class="small muted">* ${yH} a la fecha (${sDate(S.hoy)}).</div>`:""}` : `<div class="empty">Sin ingresos al fondo.</div>`}</div>`;
+  $$("[data-fm]",box).forEach(b=>b.onclick=()=>{ M.modo=b.dataset.fm; fondoCmp(box,y0); });
+  $$("[data-mz]",box).forEach(t=>t.onclick=()=>{ const [f,a]=t.dataset.mz.split("|"), A=+a, fx=f===""? null : f, C=cel(fx,A), P=cel(fx,A-1,A===yH);
+    if(!C.length&&!P.length) return toast("Sin ingresos en esa celda");
+    abrirZoom((fx||"Total")+" · "+A+(A===yH?" a la fecha":""),"Fondo de ahorro",C,null,{rows:P,lab:(A-1)+(A===yH?" a la misma fecha":"")}); });
+}
 function varTxt(c,p,bueno){ const d=c-p, pc=p? d/Math.abs(p) : null, ok= bueno==="sube"? d>=0 : d<=0;
   return `<td class="n ${Math.abs(d)<0.5?"muted":ok?"pos":"neg"}">${d>=0?"+":"−"}${nmx(Math.abs(d))}</td><td class="n ${Math.abs(d)<0.5?"muted":ok?"pos":"neg"}">${pc==null?"—":(pc>=0?"▲ ":"▼ ")+Math.abs(Math.round(pc*100))+"%"}</td>`; }
 function cmpHTML(tit, C, P, labC, labP, nota){
@@ -4135,7 +4205,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.09-104";
+const APP_BUILD="2026.12.09-107";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
