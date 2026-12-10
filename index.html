@@ -1246,7 +1246,24 @@ function itemHTML(m, conFecha){
   const cls = m.Tipo==="Gasto"?"neg": m.Tipo==="Ingreso"?"pos":"";
   const fechaTxt = conFecha ? `<b style="color:var(--ink);font-weight:600">${sDate(m.Fecha)} ${m.Fecha.slice(2,4)}</b>${sub? " · ":""}` : "";
   const pend = S.pendSet && S.pendSet.has(m.ID);
-  return `<button class="item" data-id="${esc(m.ID)}">${icon(m)}<span class="grow"><div class="t">${esc(m.Descripcion||m.Subcategoria||m.Tipo)}</div><div class="s">${fechaTxt}${esc(sub)}${pend?" · por sincronizar":""}</div></span><span class="amt ${cls} ${m.Tipo==="Ingreso"||m.Tipo==="Inversión"?"priv":""}">${m.Tipo==="Gasto"?"−":m.Tipo==="Ingreso"?"+":""}${mx2(m.Monto)}</span></button>`;
+  return `<button class="item" data-id="${esc(m.ID)}">${icon(m)}<span class="grow"><div class="t">${esc(String(m.Descripcion||m.Subcategoria||m.Tipo).replace(/INV:/g,""))}</div><div class="s">${fechaTxt}${esc(sub)}${pend?" · por sincronizar":""}</div></span><span class="amt ${cls} ${m.Tipo==="Ingreso"||m.Tipo==="Inversión"?"priv":""}">${m.Tipo==="Gasto"?"−":m.Tipo==="Ingreso"?"+":""}${mx2(m.Monto)}</span></button>`;
+}
+function colchonItem(c){ return `<button class="item" data-colchon="${esc(c.ID)}"><span class="ic" style="background:#fff4d6">🛟</span><span class="grow"><div class="t">Colchón del fondo → presupuesto</div><div class="s">Catorcena ${+c.Num} · ${sDate(c.Inicio)}–${sDate(c.Fin)} · toca para cambiar o quitar</div></span><span class="amt priv">${mx2(+c.ApoyoFondo)}</span></button>`; }
+function bindColchon(root){ $$("[data-colchon]",root).forEach(b=>b.onclick=()=>colchonSheet(S.d.catorcenas.find(c=>c.ID===b.dataset.colchon))); }
+function colchonSheet(c){ if(!c) return; const af=+c.ApoyoFondo||0;
+  ddSheet("🛟 Colchón del fondo", false, ()=>`<div class="card priv"><div class="between"><span>Catorcena ${+c.Num} · ${sDate(c.Inicio)}–${sDate(c.Fin)} ${c.Fin.slice(0,4)}</span></div>
+      <div class="aq-big">${mx2(af)}</div><div class="small muted">Dinero que pasaste del fondo de ahorro al presupuesto de gastos de esta catorcena. No es un gasto: solo sube tu presupuesto.</div></div>
+    <div class="f"><label>Cambiar a</label><input id="cxM" inputmode="decimal" value="${af}"></div><div class="small neg" id="cxE"></div>
+    <button type="button" class="btn primary" id="cxOk" style="width:100%;margin-top:6px">Guardar monto</button>
+    <button type="button" class="btn" id="cxDel" style="width:100%;margin-top:8px;color:var(--neg)">🗑️ Quitar colchón (cancelar la operación)</button>
+    <div class="small muted" style="margin-top:8px">Al quitarlo, el presupuesto de la catorcena baja ${mx2(af)} y ese dinero vuelve a contar como disponible en el fondo.</div>`, ()=>{}, null);
+  const pk=$("#pk"); moneyInput($("#cxM",pk));
+  const guarda=(nv)=>{ nv=Math.round(Math.max(0,nv)*100)/100; const base=(c.PptoGastos!==""&&c.PptoGastos!=null)? +c.PptoGastos : catRes(c).P;
+    const o={ID:c.ID, ApoyoFondo:nv||"", PptoGastos:Math.round((base-af+nv)*100)/100};
+    return api("saveCatorcena",o).then(()=>{ Object.assign(c,o); ddClose(); toast(nv? "Colchón ajustado a "+mx2(nv) : "Colchón quitado: el presupuesto bajó "+mx2(af)); render(); })
+      .catch(e=>{ $("#cxE",pk).textContent="No se guardó: "+(e.message||e); }); };
+  $("#cxOk",pk).onclick=()=>{ const v=parseFloat($("#cxM",pk).value); if(!(v>=0)) return $("#cxE",pk).textContent="Escribe un monto."; guarda(v); };
+  $("#cxDel",pk).onclick=()=>{ const b=$("#cxDel",pk); if(!b.dataset.ok){ b.dataset.ok="1"; b.textContent="¿Seguro? Toca otra vez para quitarlo"; return; } guarda(0); };
 }
 function pendIds(){ return new Set(pend().filter(p=>p.op==="save").map(p=>p.o.ID)); }
 function bindItems(root){ $$("[data-id]",root).forEach(b=>b.onclick=()=>{ const m=S.byId[b.dataset.id]; if(m) openForm(m); }); }
@@ -1552,6 +1569,9 @@ function rMovs(){
   }
   $("#mvSum").insertAdjacentHTML("beforeend", totalFiltro(rows));
   let html="", day="";
+  // 🛟 Colchón del fondo: no es un movimiento (vive en la catorcena), pero se muestra aquí para verlo, cambiarlo o quitarlo
+  if(!S.q && (S.filtro==="todos"||S.filtro==="ahorro")){ const a0=S.mvModo==="cat"&&cat? cat.Inicio : S.mes+"-01", b0=S.mvModo==="cat"&&cat? cat.Fin : finMes(S.mes);
+    S.d.catorcenas.filter(c=>+c.ApoyoFondo>0 && c.Inicio<=b0 && c.Fin>=a0).forEach(c=>{ html+=colchonItem(c); }); }
   const shown = rows.slice(0,S.lim);
   const daySum = {}, dayVal = {}, dayIn = {}; shown.forEach(m=>{ if(esGastoEf(m)) daySum[m.Fecha]=(daySum[m.Fecha]||0)+m.Monto; else if(esGastoVales(m)) dayVal[m.Fecha]=(dayVal[m.Fecha]||0)+m.Monto;
     else if((m.Tipo==="Ingreso"&&m.Fuente!==VALES)||(m.Tipo==="Inversión"&&m.MovInversion==="Rendimiento")) dayIn[m.Fecha]=(dayIn[m.Fecha]||0)+m.Monto; });
@@ -1565,7 +1585,7 @@ function rMovs(){
     "Inversión":"Aquí aparecen las aportaciones y retiros a tus SOFIPOs, bancos o efectivo guardado. Mueven dinero al ahorro; no son gasto.",
     "ahorro":"Aquí aparece todo lo que mueve tu ahorro: prestaciones al fondo, ingresos extra como El Tenate, inversiones y gastos pagados con el fondo."};
   $("#mvList").innerHTML = html || `<div class="empty">${AYUDA[S.filtro]? esc(AYUDA[S.filtro])+"<br><br>Todavía no hay registros de este tipo en el periodo." : "Sin movimientos. Toca + para registrar."}</div>`;
-  bindItems($("#mvList"));
+  bindItems($("#mvList")); bindColchon($("#mvList"));
   const more=$("#mvMore"); if(more) more.onclick=()=>{ S.lim+=300; rMovs(); };
 }
 
@@ -2827,6 +2847,7 @@ function renderCtaDet(el){
   const esTC=(t==="Crédito"||t==="Departamental"), cortes= esTC&&+c.DiaCorte? corteRangos(+c.DiaCorte) : null;
   S.ctaPer=S.ctaPer||(cortes?"corte":"cat"); if(!cortes&&/^corte/.test(S.ctaPer)) S.ctaPer="cat";
   const R=(cortes&&cortes[S.ctaPer])||perRango(S.ctaPer)||perRango("cat"), [a,b,lab]=R;
+  const colch= n===FONDO? S.d.catorcenas.filter(c=>+c.ApoyoFondo>0 && c.Inicio<=b && c.Fin>=a) : [];
   const g=gastosCuenta(n,a,b).sort((x,y)=>x.Fecha<y.Fecha?1:-1), T=sum(g);
   // efectivo guardado como inversión (tipo Efectivo): se muestra junto con la cuenta Ahorro, o solo si se abrió directo
   const efIns=(S.d.instrumentos||[]).filter(i=>i.Tipo==="Efectivo").map(i=>i.Instrumento), insDet= efIns.includes(n)? [n] : n===AHORRO? efIns : [];
@@ -2888,6 +2909,9 @@ function renderCtaDet(el){
       o.innerHTML= !(v>=0)||ri.value===""? "" : Math.abs(d)<0.005? `<b class="pos">✅ Cuadra al centavo</b>` : d>0? `<b class="neg">Tu app dice ${mx2(d)} más</b>: falta registrar compras (o un pago se registró de más).` : `<b class="neg">Tu app dice ${mx2(-d)} menos</b>: falta registrar un pago (o hay una compra de más).`; }; } }
   $$("[data-pagar]",el).forEach(x=>x.onclick=()=>openForm({Tipo:"Pago tarjeta", CuentaDestino:x.dataset.pagar},{dst:x.dataset.pagar}));
   if($("#cdAdd")) $("#cdAdd").onclick=()=>openForm({Tipo:"Gasto",Cuenta:n},{cta:n});
+  if(colch.length){ const card=document.createElement("div"); card.className="card"; card.style.padding="8px 12px";
+    card.innerHTML=`<h2 style="margin:4px 0">🛟 Colchón del fondo al presupuesto</h2><div class="list">${colch.map(colchonItem).join("")}</div><div class="small muted">No son gastos del fondo: es dinero que pasaste al presupuesto. Tócalo para cambiarlo o quitarlo.</div>`;
+    const ch=$$(".chips",el)[0]; (ch||el.firstElementChild).after(card); bindColchon(card); }
   bindItems(el);
 }
 function conceptos(cat){
@@ -3748,8 +3772,8 @@ function submit(again){
     /* Entre cuentas e inversiones: cuenta → inversión = aportación; inversión → cuenta = retiro; inversión → inversión = traspaso entre las dos */
     if(t==="Transferencia"){ const ai=String(o.Cuenta).startsWith(INV_PRE), di=String(o.CuentaDestino).startsWith(INV_PRE), nA=String(o.Cuenta).slice(INV_PRE.length), nD=String(o.CuentaDestino).slice(INV_PRE.length);
       if(ai!==di){ const auto=!$("#fDesc").value.trim(); o.Tipo="Inversión"; o.MovInversion= di? "Aportación":"Retiro"; o.Instrumento= di? nD : nA; o.Cuenta= di? o.Cuenta : o.CuentaDestino; o.CuentaDestino="";
-        if(auto) o.Descripcion= di? o.Cuenta+" → "+nD : nA+" → "+o.Cuenta; o.Nota=(o.Nota? o.Nota+" · ":"")+"Movido entre cuentas"; }
-      else if(ai&&di&&auto0(o)) o.Descripcion=nA+" → "+nD; }
+        if(auto||/INV:/.test(o.Descripcion||"")) o.Descripcion= di? o.Cuenta+" → "+nD : nA+" → "+o.Cuenta; o.Nota=(o.Nota? o.Nota+" · ":"")+"Movido entre cuentas"; }
+      else if(ai&&di&&(auto0(o)||/INV:/.test(o.Descripcion||""))) o.Descripcion=nA+" → "+nD; }
     if(t==="Pago tarjeta"&&String(o.Cuenta).startsWith(INV_PRE)){ o.Instrumento=o.Cuenta.slice(INV_PRE.length); o.Cuenta=""; o.Nota=(o.Nota&&!/Pagado desde inversión/.test(o.Nota)? o.Nota+" · ":(o.Nota||""))+(/Pagado desde inversión/.test(o.Nota||"")?"":"Pagado desde inversión"); } }
   else if(t==="Inversión"){ o.MovInversion=v("#fInvM"); o.Instrumento=v("#fIns"); if(!o.Instrumento) return e.textContent="Elige el instrumento."; if(o.MovInversion!=="Rendimiento"){ o.Cuenta=v("#fCta"); if(!o.Cuenta) return e.textContent="Elige la cuenta."; } if(!o.Descripcion) o.Descripcion=o.MovInversion+" "+o.Instrumento; }
   if(F.edit){ ["Origen","ConceptoExcel","Registrado","Usuario"].forEach(k=>{ if(F.edit[k]!==undefined) o[k]=F.edit[k]; }); }
@@ -4111,7 +4135,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.08-103";
+const APP_BUILD="2026.12.09-104";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
