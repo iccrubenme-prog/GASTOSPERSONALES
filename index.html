@@ -623,7 +623,8 @@ details.mas .f{margin-top:6px}
 .mz{overflow-x:auto} .mz table{min-width:max-content} .mz th,.mz td{min-width:76px;vertical-align:top} .mz .mz-c{position:sticky;left:0;background:var(--card,#fff);z-index:1;min-width:110px;max-width:130px;white-space:normal;text-align:left}
 .mz thead .mz-c{background:inherit} .mz-v{font-size:10.5px;line-height:1.25;font-weight:600;margin-top:2px} .mz-t td{border-top:2px solid var(--primary)}
 .cm-r{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)} .cm-t{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:none;border:0;font:inherit;color:inherit;cursor:pointer;padding:0}
-.cm-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%} .cm-a{display:flex;flex-direction:column;align-items:flex-end;gap:4px} .cm-a select{max-width:140px;font-size:12px;padding:3px 6px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.cm-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%} .cm-a{display:flex;flex-direction:column;align-items:flex-end;gap:4px} .cm-fb{font:inherit;font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink,inherit);max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.cm-fb.on{border-color:var(--primary);color:var(--primary);background:var(--primary-soft,#eef0ff)} .cm-o{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 10px} .cm-o .chip{font-size:13px}
 .mon-mini{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);cursor:pointer;font:inherit;color:inherit} .mon-mini .grow{flex:1;display:flex;flex-direction:column;gap:1px} .mon-mini b{font-size:20px} .mon-ic{font-size:26px}
 .mon-row{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;font:inherit;color:inherit;cursor:pointer} .mon-row:first-child{border-top:0} .mon-row .grow{min-width:0;flex:1} .mon-row .r{text-align:right;white-space:nowrap}
 .plz{padding:12px 0;border-top:1px solid var(--line)} .plz:first-of-type{border-top:0} .plz-h{padding:8px 0;border-top:1px dashed var(--line)}
@@ -3321,16 +3322,19 @@ function fondoCmp(box, y0){
 /* Todos los movimientos de un concepto de prestación, por año, con la opción de cambiar su fuente ahí mismo */
 function concMovs(conc, alCambiar){
   const L=()=>S.movs.filter(m=>m.Tipo==="Ingreso"&&esPrest(m.Fuente)&&concPrest(m)===conc).sort((a,b)=>a.Fecha<b.Fecha?1:-1);
-  const fuentes=[...new Set(S.fuentes.concat(S.movs.filter(m=>m.Tipo==="Ingreso").map(m=>m.Fuente)).filter(f=>f&&f!==VALES))].sort();
+  const vistos=new Set(), fuentes=S.fuentes.concat(S.movs.filter(m=>m.Tipo==="Ingreso").map(m=>m.Fuente)).filter(f=>{ const k=String(f||"").trim().toLowerCase(); if(!f||f===VALES||vistos.has(k)) return false; vistos.add(k); return true; }).sort();
   ddSheet("📋 "+conc, false, ()=>{ const A=L(), Y={}; A.forEach(m=>(Y[m.Fecha.slice(0,4)]=Y[m.Fecha.slice(0,4)]||[]).push(m));
     return `<div class="small muted">${A.length} movimientos · ${mx2(sum(A))}. Si alguno no es ${esc(conc)}, cámbiale la fuente aquí (se guarda al elegirla) o tócalo para editarlo completo.</div>
       ${Object.keys(Y).sort().reverse().map(y=>`<div class="between" style="margin-top:10px"><b>${y}</b><b>${mx2(sum(Y[y]))}</b></div>
         ${Y[y].map(m=>`<div class="cm-r"><button type="button" class="cm-t" data-v="mov:${esc(m.ID)}"><b>${esc(m.Descripcion||m.Fuente)}</b><span class="small muted">${sDate(m.Fecha)} ${m.Fecha.slice(0,4)} · ${esc(m.Fuente)}</span></button>
-          <span class="cm-a"><b class="pos">${mx2(m.Monto)}</b><select data-cmf="${esc(m.ID)}">${fuentes.map(f=>`<option ${f===m.Fuente?"selected":""}>${esc(f)}</option>`).join("")}</select></span></div>`).join("")}`).join("")||`<div class="empty">Sin movimientos.</div>`}`; },
+          <span class="cm-a"><b class="pos">${mx2(m.Monto)}</b><button type="button" class="cm-fb" data-cmb="${esc(m.ID)}">${ddIco(m.Fuente)} ${esc(m.Fuente)} <span class="muted">▾</span></button></span></div>
+          <div class="cm-o hide" data-cmo="${esc(m.ID)}"><div class="small muted" style="width:100%">Cambiar fuente a:</div>${fuentes.filter(f=>f!==m.Fuente).map(f=>`<button type="button" class="chip" data-cmf="${esc(m.ID)}" data-f="${esc(f)}">${ddIco(f)} ${esc(f)}</button>`).join("")}</div>`).join("")}`).join("")||`<div class="empty">Sin movimientos.</div>`}`; },
     v=>{ if(v.startsWith("mov:")){ const m=S.movs.find(x=>x.ID===v.slice(4)); if(m) setTimeout(()=>openForm(m),200); } }, null);
-  const pk=$("#pk"), bind=()=>$$("[data-cmf]",pk).forEach(sel=>{ sel.onclick=e=>e.stopPropagation(); sel.onchange=()=>{ const m=S.movs.find(x=>x.ID===sel.dataset.cmf); if(!m) return;
-    const o=Object.assign({},m,{Fuente:sel.value}); guardarMovRapido(o); toast(`"${m.Descripcion||m.Fuente}" ahora es ${sel.value}`); if(alCambiar) alCambiar();
-    setTimeout(()=>{ if(pk._pintar) pk._pintar(); bind(); },50); }; });
+  const pk=$("#pk"), bind=()=>{
+    $$("[data-cmb]",pk).forEach(b=>b.onclick=e=>{ e.stopPropagation(); const o=$(`[data-cmo="${CSS.escape(b.dataset.cmb)}"]`,pk); $$("[data-cmo]",pk).forEach(x=>{ if(x!==o) x.classList.add("hide"); }); o.classList.toggle("hide"); b.classList.toggle("on",!o.classList.contains("hide")); });
+    $$("[data-cmf]",pk).forEach(ch=>ch.onclick=e=>{ e.stopPropagation(); const m=S.movs.find(x=>x.ID===ch.dataset.cmf); if(!m) return; const nf=ch.dataset.f;
+      guardarMovRapido(Object.assign({},m,{Fuente:nf})); toast(`"${m.Descripcion||m.Fuente}" ahora es ${nf}`); if(alCambiar) alCambiar();
+      setTimeout(()=>{ if(pk._pintar) pk._pintar(); bind(); },50); }); };
   bind(); const p0=pk._pintar; if(p0) pk._pintar=()=>{ p0(); bind(); };
 }
 function fondoMatriz(box,y0,ING,en,lim){
@@ -4239,7 +4243,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.10-110";
+const APP_BUILD="2026.12.10-111";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
