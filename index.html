@@ -622,6 +622,8 @@ details.mas .f{margin-top:6px}
 #fTipo{flex-wrap:wrap;overflow:visible} #fTipo .chip{padding-left:12px;padding-right:12px}
 .mz{overflow-x:auto} .mz table{min-width:max-content} .mz th,.mz td{min-width:76px;vertical-align:top} .mz .mz-c{position:sticky;left:0;background:var(--card,#fff);z-index:1;min-width:110px;max-width:130px;white-space:normal;text-align:left}
 .mz thead .mz-c{background:inherit} .mz-v{font-size:10.5px;line-height:1.25;font-weight:600;margin-top:2px} .mz-t td{border-top:2px solid var(--primary)}
+.cm-r{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)} .cm-t{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:none;border:0;font:inherit;color:inherit;cursor:pointer;padding:0}
+.cm-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%} .cm-a{display:flex;flex-direction:column;align-items:flex-end;gap:4px} .cm-a select{max-width:140px;font-size:12px;padding:3px 6px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
 .mon-mini{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);cursor:pointer;font:inherit;color:inherit} .mon-mini .grow{flex:1;display:flex;flex-direction:column;gap:1px} .mon-mini b{font-size:20px} .mon-ic{font-size:26px}
 .mon-row{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;font:inherit;color:inherit;cursor:pointer} .mon-row:first-child{border-top:0} .mon-row .grow{min-width:0;flex:1} .mon-row .r{text-align:right;white-space:nowrap}
 .plz{padding:12px 0;border-top:1px solid var(--line)} .plz:first-of-type{border-top:0} .plz-h{padding:8px 0;border-top:1px dashed var(--line)}
@@ -3316,6 +3318,21 @@ function fondoCmp(box, y0){
     abrirZoom(String(f.l),"Fondo de ahorro",f.c,null,{rows:f.p,lab:f.lp}); });
 }
 /* Concepto en filas, años en columnas: cada celda con su monto y la variación vs el año anterior ($ y %) */
+/* Todos los movimientos de un concepto de prestación, por año, con la opción de cambiar su fuente ahí mismo */
+function concMovs(conc, alCambiar){
+  const L=()=>S.movs.filter(m=>m.Tipo==="Ingreso"&&esPrest(m.Fuente)&&concPrest(m)===conc).sort((a,b)=>a.Fecha<b.Fecha?1:-1);
+  const fuentes=[...new Set(S.fuentes.concat(S.movs.filter(m=>m.Tipo==="Ingreso").map(m=>m.Fuente)).filter(f=>f&&f!==VALES))].sort();
+  ddSheet("📋 "+conc, false, ()=>{ const A=L(), Y={}; A.forEach(m=>(Y[m.Fecha.slice(0,4)]=Y[m.Fecha.slice(0,4)]||[]).push(m));
+    return `<div class="small muted">${A.length} movimientos · ${mx2(sum(A))}. Si alguno no es ${esc(conc)}, cámbiale la fuente aquí (se guarda al elegirla) o tócalo para editarlo completo.</div>
+      ${Object.keys(Y).sort().reverse().map(y=>`<div class="between" style="margin-top:10px"><b>${y}</b><b>${mx2(sum(Y[y]))}</b></div>
+        ${Y[y].map(m=>`<div class="cm-r"><button type="button" class="cm-t" data-v="mov:${esc(m.ID)}"><b>${esc(m.Descripcion||m.Fuente)}</b><span class="small muted">${sDate(m.Fecha)} ${m.Fecha.slice(0,4)} · ${esc(m.Fuente)}</span></button>
+          <span class="cm-a"><b class="pos">${mx2(m.Monto)}</b><select data-cmf="${esc(m.ID)}">${fuentes.map(f=>`<option ${f===m.Fuente?"selected":""}>${esc(f)}</option>`).join("")}</select></span></div>`).join("")}`).join("")||`<div class="empty">Sin movimientos.</div>`}`; },
+    v=>{ if(v.startsWith("mov:")){ const m=S.movs.find(x=>x.ID===v.slice(4)); if(m) setTimeout(()=>openForm(m),200); } }, null);
+  const pk=$("#pk"), bind=()=>$$("[data-cmf]",pk).forEach(sel=>{ sel.onclick=e=>e.stopPropagation(); sel.onchange=()=>{ const m=S.movs.find(x=>x.ID===sel.dataset.cmf); if(!m) return;
+    const o=Object.assign({},m,{Fuente:sel.value}); guardarMovRapido(o); toast(`"${m.Descripcion||m.Fuente}" ahora es ${sel.value}`); if(alCambiar) alCambiar();
+    setTimeout(()=>{ if(pk._pintar) pk._pintar(); bind(); },50); }; });
+  bind(); const p0=pk._pintar; if(p0) pk._pintar=()=>{ p0(); bind(); };
+}
 function fondoMatriz(box,y0,ING,en,lim){
   const M=S.fcm, yH=+S.hoy.slice(0,4), ys=[...new Set(ING.map(m=>+m.Fecha.slice(0,4)))].sort((a,b)=>a-b);
   const fu=[...new Set(ING.map(concPrest))];
@@ -3330,12 +3347,13 @@ function fondoMatriz(box,y0,ING,en,lim){
     return `<td class="n" data-mz="${esc(f==null?"":f)}|${a}" style="cursor:pointer"><b>${c? nmx(c):"—"}</b>${dv}</td>`; };
   box.innerHTML=`<div class="card priv"><h2>📊 Lo que entró al fondo de ahorro</h2>
     <div class="seg">${[["anio","Año"],["mes","Mes"],["cat","Catorcena"],["matriz","Concepto × año"]].map(([k,l])=>`<button data-fm="${k}" class="${M.modo===k?"on":""}">${l}</button>`).join("")}</div>
-    <div class="small muted">Cada celda: lo que entró ese año y, abajo, la variación contra el año anterior. ${ys.includes(yH)? yH+" va a la fecha y se compara contra "+(yH-1)+" a la misma fecha. ":""}Desliza a la derecha para ver todos los años; toca una celda para ver el detalle.</div>
+    <div class="small muted">Cada celda: lo que entró ese año y, abajo, la variación contra el año anterior. ${ys.includes(yH)? yH+" va a la fecha y se compara contra "+(yH-1)+" a la misma fecha. ":""}Desliza a la derecha para ver todos los años; toca una celda para ver el detalle, o el nombre del concepto para ver cada movimiento y corregir su fuente.</div>
     ${ys.length? `<div class="tbl mz"><table class="compacta" style="font-size:12px"><thead><tr><th class="mz-c">Concepto</th>${ys.map(a=>`<th class="n">${a}${a===yH?"*":""}</th>`).join("")}</tr></thead><tbody>
-      ${fu.map(f=>`<tr><td class="mz-c">${esc(f)}</td>${ys.map(a=>td(f,a)).join("")}</tr>`).join("")}
+      ${fu.map(f=>`<tr><td class="mz-c" data-mzc="${esc(f)}" style="cursor:pointer;color:var(--primary);font-weight:600">${esc(f)} ›</td>${ys.map(a=>td(f,a)).join("")}</tr>`).join("")}
       <tr class="mz-t"><td class="mz-c"><b>Total</b></td>${ys.map(a=>td(null,a)).join("")}</tr></tbody></table></div>
       ${ys.includes(yH)? `<div class="small muted">* ${yH} a la fecha (${sDate(S.hoy)}).</div>`:""}` : `<div class="empty">Sin ingresos al fondo.</div>`}</div>`;
   $$("[data-fm]",box).forEach(b=>b.onclick=()=>{ M.modo=b.dataset.fm; fondoCmp(box,y0); });
+  $$("[data-mzc]",box).forEach(t=>t.onclick=()=>concMovs(t.dataset.mzc,()=>fondoCmp(box,y0)));
   $$("[data-mz]",box).forEach(t=>t.onclick=()=>{ const [f,a]=t.dataset.mz.split("|"), A=+a, fx=f===""? null : f, C=cel(fx,A), P=cel(fx,A-1,A===yH);
     if(!C.length&&!P.length) return toast("Sin ingresos en esa celda");
     abrirZoom((fx||"Total")+" · "+A+(A===yH?" a la fecha":""),"Fondo de ahorro",C,null,{rows:P,lab:(A-1)+(A===yH?" a la misma fecha":"")}); });
@@ -4221,7 +4239,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.10-109";
+const APP_BUILD="2026.12.10-110";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
