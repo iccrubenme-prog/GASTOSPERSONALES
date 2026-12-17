@@ -744,6 +744,7 @@ main.scrolled .filt .search{padding-top:9px;padding-bottom:9px}
       <div class="card menu" style="padding:2px 12px">
         <button class="item" id="reload"><span class="ico">🔄</span><span class="grow"><div class="t">Actualizar datos</div><div class="s" id="lastSync">Vuelve a leer la hoja de Google</div></span></button>
         <button class="item" id="respaldo"><span class="ico i">🛟</span><span class="grow"><div class="t">Respaldar mi hoja</div><div class="s">Guarda una copia completa en tu Google Drive</div></span><span class="arrow">›</span></button>
+        <button class="item" id="bioBtn"><span class="ico">🔒</span><span class="grow"><div class="t">Entrar con huella</div><div class="s" id="bioTxt">Pide tu huella cada vez que abras la app</div></span></button>
         <button class="item hide" id="olvidar"><span class="ico">🔑</span><span class="grow"><div class="t">Olvidar clave guardada</div><div class="s">La app te la pedirá la próxima vez</div></span></button>
         <a class="item" id="sheetLink" href="#" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><span class="ico i">📗</span><span class="grow"><div class="t">Abrir la hoja de Google</div><div class="s">Catálogos, saldos iniciales y respaldo</div></span><span class="arrow">↗</span></a>
       </div>
@@ -964,7 +965,7 @@ function preguntarGuardar(){
   $("#askYes").onclick=()=>{ store("fc_clave", getClave()); box.remove(); toast("Clave guardada en este teléfono"); renderMas(); };
   $("#askNot").onclick=()=>{ if($("#askNo").checked) store("fc_noPreguntar",true); box.remove(); };
 }
-function renderMas(){ const b=$("#olvidar"); if(b) b.classList.toggle("hide", !claveGuardada()); }
+function renderMas(){ if(typeof pintaBio==="function") pintaBio(); const b=$("#olvidar"); if(b) b.classList.toggle("hide", !claveGuardada()); }
 // para la foto del ticket: POST y, si el navegador lo bloquea, en partes por GET
 async function apiGrande(fn, payload, extra, prog){
   try{
@@ -1029,7 +1030,7 @@ function load(){
     migrarProyectos();
     try{ plzAutoRend(); }catch(e){}
     render(); flush(); renderMas();
-    if(S.claveNueva){ S.claveNueva=false; setTimeout(preguntarGuardar, 400); }
+    if(S.claveNueva){ S.claveNueva=false; setTimeout(preguntarGuardar, 400); } else setTimeout(ofrecerHuella, 2500);
   }).catch(e=>{
     syncPill(false);
     if(e && e.auth){ const habia=!!getClave(); olvidarClave(); return pedirClave(habia? "La clave no es correcta o cambió. Escríbela de nuevo." : null); }
@@ -1114,13 +1115,57 @@ const EYE='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="c
 function aplicarPriv(){ const on=!!store("fc_priv"); document.body.classList.toggle("privado",on); const b=$("#privBtn"); b.innerHTML=on?EYEOFF:EYE; b.setAttribute("aria-label", on?"Mostrar ingresos, ahorro y presupuesto":"Ocultar ingresos, ahorro y presupuesto"); b.title=b.getAttribute("aria-label"); }
 $("#privBtn").onclick=()=>{ store("fc_priv", !store("fc_priv")); aplicarPriv(); toast(store("fc_priv")? "Ingresos, ahorro, saldos y presupuesto ocultos" : "Todo visible"); };
 aplicarPriv();
+/* ===== Entrar con huella (o el desbloqueo del teléfono): WebAuthn con el sensor del propio celular ===== */
+const B64=b=>btoa(String.fromCharCode(...new Uint8Array(b))), UB64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+function huellaOn(){ return !!store("fc_bio"); }
+function huellaDisponible(){ try{ return !!(window.PublicKeyCredential&&PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable)? PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(()=>false) : Promise.resolve(false); }catch(e){ return Promise.resolve(false); } }
+function huellaActivar(){
+  return navigator.credentials.create({publicKey:{ challenge:crypto.getRandomValues(new Uint8Array(32)), rp:{name:"Finanzas RME", id:location.hostname},
+    user:{id:crypto.getRandomValues(new Uint8Array(16)), name:"finanzas-rme", displayName:"Finanzas RME"},
+    pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],
+    authenticatorSelection:{authenticatorAttachment:"platform", userVerification:"required", residentKey:"discouraged"}, timeout:60000, attestation:"none" }})
+  .then(c=>{ store("fc_bio", B64(c.rawId)); try{ pintaBio(); }catch(e){} return true; });
+}
+function huellaVerificar(){
+  return navigator.credentials.get({publicKey:{ challenge:crypto.getRandomValues(new Uint8Array(32)), rpId:location.hostname,
+    allowCredentials:[{type:"public-key", id:UB64(store("fc_bio")), transports:["internal"]}], userVerification:"required", timeout:60000 }})
+  .then(a=>{ const ad=new Uint8Array(a.response.authenticatorData); return !!(ad[32]&0x04); });   // bandera UV: el teléfono sí verificó tu huella
+}
 function pantallaEntrar(msg){
   if(!claveGuardada()){ if(typeof pedirClave==="function") return pedirClave(msg); }
-  spStop(); $("#splash").classList.remove("hide"); $("#splash").classList.add("listo"); $("#splashMsg").textContent=msg||"";
+  spStop(); $("#splash").classList.remove("hide"); $("#splash").classList.add("listo");
+  const bio=huellaOn(); $("#splashMsg").textContent= bio? (msg&&!/Toca Entrar/.test(msg)? msg+" " : "")+"Usa tu huella para entrar." : msg||"";
   $("#claveForm").classList.add("hide");
-  let r=$("#reentrar"); if(!r){ r=document.createElement("button"); r.id="reentrar"; r.className="btn"; r.style.cssText="background:#fff;color:#2f3a8f;width:260px"; r.textContent="Entrar"; $("#splash").appendChild(r); }
-  r.classList.remove("hide"); r.onclick=()=>{ r.classList.add("hide"); $("#splash").classList.remove("listo"); checarVersion(true).then(nueva=>{ if(!nueva) load(); }); };
+  let r=$("#reentrar"); if(!r){ r=document.createElement("button"); r.id="reentrar"; r.className="btn"; r.style.cssText="background:#fff;color:#2f3a8f;width:260px"; $("#splash").appendChild(r); }
+  let u=$("#usarClave"); if(!u){ u=document.createElement("button"); u.id="usarClave"; u.type="button"; u.className="btn"; u.style.cssText="background:transparent;color:#fff;border:1px solid rgb(255 255 255 / .5);width:260px;margin-top:10px"; u.textContent="Usar mi clave"; $("#splash").appendChild(u); }
+  u.classList.toggle("hide",!bio);
+  r.textContent= bio? "🔒 Entrar con huella" : "Entrar";
+  const pasar=()=>{ r.classList.add("hide"); u.classList.add("hide"); $("#splash").classList.remove("listo");
+    if(S.bloq&&S.d){ S.bloq=false; $("#splash").classList.add("hide"); render(); return; }   // solo estaba bloqueada: tus datos ya están cargados
+    checarVersion(true).then(nueva=>{ if(!nueva) load(); }); };
+  r.classList.remove("hide");
+  r.onclick=()=>{ if(!bio) return pasar(); r.disabled=true;
+    huellaVerificar().then(ok=>{ r.disabled=false; if(ok) pasar(); else $("#splashMsg").textContent="El teléfono no confirmó tu huella. Intenta de nuevo o usa tu clave."; })
+      .catch(e=>{ r.disabled=false; $("#splashMsg").textContent= e&&e.name==="NotAllowedError"? "Cancelado o no se reconoció la huella. Intenta de nuevo o usa tu clave." : "No se pudo usar la huella aquí. Entra con tu clave."; }); };
+  u.onclick=()=>{ r.classList.add("hide"); u.classList.add("hide"); S.bloq=false; pedirClaveSegura(); };
+  if(bio&&!S.bioAuto){ S.bioAuto=true; setTimeout(()=>{ if(!r.classList.contains("hide")) r.click(); },350); }   // pide la huella sola al abrir
 }
+/* Con la huella activada, la clave escrita debe coincidir con la guardada (si no, no entra) */
+function pedirClaveSegura(){
+  spStop(); $("#splash").classList.remove("hide"); $("#splash").classList.add("listo"); $("#splashMsg").textContent="Escribe tu clave de acceso para entrar.";
+  const f=$("#claveForm"); f.classList.remove("hide"); setTimeout(()=>$("#claveIn").focus(),100);
+  f.onsubmit=ev=>{ ev.preventDefault(); const v=$("#claveIn").value.trim(); if(!v) return;
+    if(claveGuardada()&&v!==store("fc_clave")){ $("#claveIn").value=""; $("#splashMsg").textContent="Clave incorrecta. Intenta de nuevo."; return; }
+    $("#claveIn").value=""; f.classList.add("hide"); if(S.d){ $("#splash").classList.add("hide"); render(); } else load(); };
+}
+/* Se vuelve a bloquear si la app estuvo en segundo plano más de 1 minuto */
+let ocultaDesde=0;
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden"){ ocultaDesde=Date.now(); return; }
+  if(huellaOn() && S.d && ocultaDesde && Date.now()-ocultaDesde>60000 && $("#splash").classList.contains("hide")){ S.bloq=true; S.bioAuto=false; closeForm(); if(typeof ddClose==="function") ddClose(); pantallaEntrar("App bloqueada."); }
+});
+function ofrecerHuella(){ if(huellaOn()||store("fc_bioNo")||!claveGuardada()) return;
+  huellaDisponible().then(ok=>{ if(!ok) return; toastAct("🔒 Protege la app con tu huella","Activar",()=>{ huellaActivar().then(()=>{ toast("Huella activada: la app te la pedirá al entrar"); renderMas(); }).catch(()=>toast("No se activó la huella")); },12000); store("fc_bioNo",true); }); }
 $("#salir").onclick=()=>{
   const b=$("#salir");
   if(b.dataset.arm!=="1"){ b.dataset.arm="1"; b.textContent="¿Salir?"; setTimeout(()=>{ b.dataset.arm=""; b.textContent="Salir"; },3000); return; }
@@ -1131,8 +1176,16 @@ $("#salir").onclick=()=>{
   S.nav=[]; go("inicio");
   pantallaEntrar(guardada? "Saliste de la app. Tu clave sigue guardada en este teléfono." : "Sesión cerrada. Escribe tu clave para volver a entrar.");
 };
+$("#bioBtn").onclick=()=>{ const b=$("#bioBtn");
+  if(huellaOn()){ if(b.dataset.arm!=="1"){ b.dataset.arm="1"; $("#bioTxt").textContent="Toca otra vez para desactivarla"; setTimeout(()=>{ b.dataset.arm=""; pintaBio(); },3000); return; }
+    huellaVerificar().then(ok=>{ if(!ok) return toast("No se confirmó tu huella"); store("fc_bio",""); b.dataset.arm=""; pintaBio(); toast("Huella desactivada"); }).catch(()=>{ b.dataset.arm=""; pintaBio(); toast("No se confirmó tu huella"); }); return; }
+  if(!claveGuardada()) return toast("Primero guarda tu clave en este teléfono para poder usar la huella");
+  huellaDisponible().then(ok=>{ if(!ok) return toast("Este teléfono o navegador no permite usar la huella aquí. Abre la app instalada desde GitHub Pages.");
+    huellaActivar().then(()=>{ pintaBio(); toast("Huella activada: la app te la pedirá al entrar y al regresar después de 1 minuto"); }).catch(()=>toast("No se activó la huella")); }); };
+function pintaBio(){ const t=$("#bioTxt"); if(t) t.innerHTML= huellaOn()? "<b>Activada</b> · al abrir y al regresar después de 1 minuto. Toca para desactivar" : "Desactivada · toca para pedir tu huella al entrar"; }
+pintaBio();
 $("#olvidar").onclick=()=>{ const b=$("#olvidar"); if(b.dataset.arm!=="1"){ b.dataset.arm="1"; $(".t",b).textContent="Toca otra vez para olvidarla"; setTimeout(()=>{ b.dataset.arm=""; $(".t",b).textContent="Olvidar clave guardada"; },3000); return; }
-  const c=getClave(); olvidarClave(); setClaveSesion(c); store("fc_noPreguntar",false); b.dataset.arm=""; $(".t",b).textContent="Olvidar clave guardada"; renderMas(); toast("Clave olvidada en este teléfono"); };
+  const c=getClave(); olvidarClave(); setClaveSesion(c); store("fc_bio",""); pintaBio(); store("fc_noPreguntar",false); b.dataset.arm=""; $(".t",b).textContent="Olvidar clave guardada"; renderMas(); toast("Clave olvidada en este teléfono"); };
 $("#reload").onclick=()=>{ syncPill(true); recargarSilencioso("Datos actualizados").finally(()=>syncPill(false)); };
 $("#respaldo").onclick=()=>{ const b=$("#respaldo .s"); b.textContent="Guardando copia en tu Drive…";
   api("respaldarAhora").then(n=>{ b.textContent="Última copia: "+n; toast("Respaldo guardado en tu Drive"); })
@@ -4243,7 +4296,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.10-111";
+const APP_BUILD="2026.12.17-112";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
