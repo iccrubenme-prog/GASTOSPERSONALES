@@ -318,7 +318,8 @@ details.mas .f{margin-top:6px}
 .sp-title span{display:inline-block;opacity:0;animation:spLetter .5s 2.2s cubic-bezier(.2,1.4,.4,1) forwards, spTitleShine 3s 2.8s linear infinite;background-size:200% 100%}
 .sp-sub{animation:spUp .6s 2.5s ease both!important}
 .sp-prog{animation:spUp .6s .3s ease both}
-#splash.skip *{animation-delay:0s!important;animation-duration:.01s!important}
+/* saltar la intro: las animaciones de entrada terminan al instante y las que se repiten (moneda, anillo) quedan quietas, sin parpadear */
+#splash.skip-js .sp-fill::after{animation-play-state:running!important}
 @keyframes spRise{to{transform:scaleY(1)}}
 @keyframes spBase{to{transform:scaleX(1)}}
 @keyframes spFade{from{opacity:0}to{opacity:1}}
@@ -998,7 +999,8 @@ let spT=null, spP=0, spTipT=null, spTipI=0;
 function spSet(p,msg){ spP=Math.max(spP,p); const f=$("#spFill"); if(f) f.style.width=spP+"%"; if(msg) $("#splashMsg").textContent=msg; }
 function spStart(){
   if(typeof spDoneT!=="undefined") spDoneT.forEach(clearTimeout);
-  const s=$("#splash"); s.classList.remove("hide","out","listo"); spP=0; spSet(6,"Conectando con tu hoja de Google…");
+  const s=$("#splash"); s.classList.remove("hide","out","listo"); spP=0;
+  try{ if(s.classList.contains("skip-js")){ s.getAnimations({subtree:true}).forEach(a=>{ if(a.playState==="paused") a.play(); }); s.classList.remove("skip-js"); } }catch(_){} spSet(6,"Conectando con tu hoja de Google…");
   clearInterval(spT); spT=setInterval(()=>{ if(spP<82) spSet(spP+Math.max(1,(82-spP)*0.08), spP>35? "Leyendo tus movimientos…" : null); },300);
   const tip=$("#spTip"); clearInterval(spTipT); spTipI=Math.floor(Math.random()*TIPS.length); tip.textContent=TIPS[spTipI];
   spTipT=setInterval(()=>{ tip.style.opacity=0; setTimeout(()=>{ spTipI=(spTipI+1)%TIPS.length; tip.textContent=TIPS[spTipI]; tip.style.opacity=.7; },400); },3200);
@@ -1006,7 +1008,11 @@ function spStart(){
 function spStop(){ clearInterval(spT); clearInterval(spTipT); }
 let spDoneT=[];
 const SP_T0=Date.now(); let SP_MIN=(()=>{ try{ const d=new Date().toISOString().slice(0,10); if(localStorage.getItem("fc_intro")===d) return 1600; localStorage.setItem("fc_intro",d); }catch(e){} return 3200; })();
-document.getElementById("splash").addEventListener("click",e=>{ if(e.target.closest("button,input,form")) return; SP_MIN=0; document.getElementById("splash").classList.add("skip"); });
+document.getElementById("splash").addEventListener("click",e=>{ if(e.target.closest("button,input,form")) return; const sp=document.getElementById("splash"); if(sp.classList.contains("skip-js")) return;
+  SP_MIN=0;
+  // termina la intro al instante y congela lo que se repite (moneda, anillo, brillo): así no queda parpadeando en ningún teléfono
+  try{ sp.getAnimations({subtree:true}).forEach(a=>{ const t=a.effect&&a.effect.getTiming? a.effect.getTiming() : {}; if(t.iterations===Infinity) a.pause(); else a.finish(); }); }catch(_){}
+  sp.classList.add("skip-js"); });
 function spDone(){
   const falta=SP_MIN-(Date.now()-SP_T0); if(falta>0){ spSet(100,"¡Listo!"); clearTimeout(spDone._t); spDone._t=setTimeout(spDone, Math.min(falta,400)); return; }
   spStop(); spSet(100,"¡Listo!");
@@ -4296,7 +4302,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.17-112";
+const APP_BUILD="2026.12.17-114";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
