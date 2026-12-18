@@ -2926,8 +2926,11 @@ const HICO={
 function setTitle(key, txt){ const h=$("#vTitle"); const ic=HICO[key]; h.innerHTML=(ic? `<span class="hico" aria-hidden="true"><svg viewBox="0 0 24 24">${ic}</svg></span>`:"")+`<span class="ht">${esc(txt)}</span>`; }
 function renderCtaDet(el){
   const n=S.ctaDet, c=S.cta[n]||{}, t=c.Tipo||"", [c1,c2]=cpCol(n,0);
-  const esTC=(t==="Crédito"||t==="Departamental"), cortes=null;   // las tarjetas usan los mismos periodos que todo lo demás; el estado de cuenta va en su propia tarjeta
-  S.ctaPer=S.ctaPer||"cat"; if(/^corte/.test(S.ctaPer)) S.ctaPer="cat";
+  const esTC=(t==="Crédito"||t==="Departamental"), kq= esTC&&+c.DiaCorte? cortesCta(c) : null;
+  // periodos por corte: lo que va después del corte, tu estado de cuenta actual y el anterior
+  const cortes= kq? (()=>{ const C00=ultCorte(+kq.C0.slice(8,10), sumDia(kq.C0,-1));
+    return { corte:[sumDia(kq.C,1), S.hoy, "Después del corte del "+sDate(kq.C)], corteAct:[kq.desde, kq.C, "Estado de cuenta actual · "+sDate(kq.desde)+" – "+sDate(kq.C)], corteAnt:[sumDia(C00,1), kq.C0, "Estado de cuenta anterior · "+sDate(sumDia(C00,1))+" – "+sDate(kq.C0)] }; })() : null;
+  S.ctaPer=S.ctaPer||(cortes?"corteAct":"cat"); if(!cortes&&/^corte/.test(S.ctaPer)) S.ctaPer="cat";
   const R=(cortes&&cortes[S.ctaPer])||perRango(S.ctaPer)||perRango("cat"), [a,b,lab]=R;
   const colch= n===FONDO? S.d.catorcenas.filter(c=>+c.ApoyoFondo>0 && c.Inicio<=b && c.Fin>=a) : [];
   const g=gastosCuenta(n,a,b).sort((x,y)=>x.Fecha<y.Fecha?1:-1), T=sum(g);
@@ -2939,7 +2942,7 @@ function renderCtaDet(el){
   const sal=S.movs.filter(m=>enP(m)&&( ((m.Tipo==="Pago tarjeta"||m.Tipo==="Transferencia")&&m.Cuenta===n) || (m.Tipo==="Inversión"&&m.Cuenta===n&&m.MovInversion!=="Retiro"&&!deIns(m)) || (deIns(m)&&m.Tipo==="Inversión"&&m.MovInversion==="Retiro") ));
   const siD=insDet.length? saldosInversion() : null, salIns=insDet.reduce((s,k)=>s+((siD[k]||{}).saldo||0),0), ahIn=insDet.reduce((s,k)=>s+((siD[k]||{}).ctaAh||0),0);
   const porCat=group(g,"Categoria"), porDesc=group(g,m=>m.Descripcion||m.Subcategoria||"Sin concepto").slice(0,8);
-  const pers=[...(cortes? [["corte","✂️ Desde el último corte"],["corteAnt","✂️ Corte anterior"]] : []),["cat","Catorcena"],["catAnt","Catorcena anterior"],["mes","Este mes"],["mesAnt","Mes anterior"],["anio","Este año"]].filter(([k])=>(cortes&&cortes[k])||perRango(k));
+  const pers=[...(cortes? [["corteAct","🧾 Estado de cuenta actual"],["corte","➡️ Después del corte"],["corteAnt","🗂️ Estado de cuenta anterior"]] : []),["cat","Catorcena"],["catAnt","Catorcena anterior"],["mes","Este mes"],["mesAnt","Mes anterior"],["anio","Este año"]].filter(([k])=>(cortes&&cortes[k])||perRango(k));
   const deudaHoy= esTC? Math.max(0,-(saldosCuentas()[n]||0)) : 0, pagosP=S.movs.filter(m=>m.Tipo==="Pago tarjeta"&&m.CuentaDestino===n&&m.Fecha>=a&&m.Fecha<=b);
   const kc= esTC? cicloTC(c) : null;
   const kcc= kc? cortesCta(c) : null, gEdo= kc? gastosCuenta(n,kcc.desde,kcc.C) : [];
@@ -4317,7 +4320,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.18-117";
+const APP_BUILD="2026.12.18-118";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
