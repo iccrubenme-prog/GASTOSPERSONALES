@@ -2926,9 +2926,9 @@ const HICO={
 function setTitle(key, txt){ const h=$("#vTitle"); const ic=HICO[key]; h.innerHTML=(ic? `<span class="hico" aria-hidden="true"><svg viewBox="0 0 24 24">${ic}</svg></span>`:"")+`<span class="ht">${esc(txt)}</span>`; }
 function renderCtaDet(el){
   const n=S.ctaDet, c=S.cta[n]||{}, t=c.Tipo||"", [c1,c2]=cpCol(n,0);
-  const esTC=(t==="Crédito"||t==="Departamental"), kq= esTC&&+c.DiaCorte? cortesCta(c) : null;
+  const esTC=(t==="Crédito"||t==="Departamental"), kq= esTC? cortesCta(c) : null;
   // periodos por corte: lo que va después del corte, tu estado de cuenta actual y el anterior
-  const cortes= kq? (()=>{ const C00=ultCorte(+kq.C0.slice(8,10), sumDia(kq.C0,-1));
+  const cortes= kq? (()=>{ const LL=listaCortes(c).filter(x=>x<kq.C0), C00= LL.length? LL[LL.length-1] : ultCorte(+kq.C0.slice(8,10), sumDia(kq.C0,-1));
     return { corte:[sumDia(kq.C,1), S.hoy, "Después del corte del "+sDate(kq.C)], corteAct:[kq.desde, kq.C, "Estado de cuenta actual · "+sDate(kq.desde)+" – "+sDate(kq.C)], corteAnt:[sumDia(C00,1), kq.C0, "Estado de cuenta anterior · "+sDate(sumDia(C00,1))+" – "+sDate(kq.C0)] }; })() : null;
   S.ctaPer=S.ctaPer||(cortes?"corteAct":"cat"); if(!cortes&&/^corte/.test(S.ctaPer)) S.ctaPer="cat";
   const R=(cortes&&cortes[S.ctaPer])||perRango(S.ctaPer)||perRango("cat"), [a,b,lab]=R;
@@ -2947,7 +2947,12 @@ function renderCtaDet(el){
   const kc= esTC? cicloTC(c) : null;
   const kcc= kc? cortesCta(c) : null, gEdo= kc? gastosCuenta(n,kcc.desde,kcc.C) : [];
   const edoTC= kc? `<div class="card priv"><h2>🧾 Estado de cuenta del ${sDate(kc.C)} ${kc.C.slice(0,4)}</h2>
-      <div class="between small"><span class="muted">Periodo: ${sDate(kcc.desde)} – ${sDate(kcc.C)} · día de corte ${+c.DiaCorte}</span></div>
+      <div class="between small"><span class="muted">Periodo: ${sDate(kcc.desde)} – ${sDate(kcc.C)} · ${kcc.real? "✅ corte real" : "corte estimado (día "+(+c.DiaCorte)+")"}</span><button class="btn sm" id="cdCorteB">📅 Fecha real</button></div>
+      <div id="cdCorteF" class="hide" style="margin:6px 0 8px;padding:10px;border-radius:12px;background:var(--bg)">
+        <div class="f"><label>¿Qué día cortó tu tarjeta? (viene en tu estado de cuenta)</label><input id="cdCorteD" type="date" value="${kcc.C}"></div>
+        <div class="small muted">Si tu banco no corta siempre el mismo día (16, 17, 18…), registra aquí cada corte. La app usa esa fecha y estima los siguientes con el día ${+c.DiaCorte||"de corte"}.${cortesReales(c).length? " Cortes registrados: "+cortesReales(c).slice(-4).map(x=>sDate(x)).join(", ")+".":""}</div>
+        <div class="small neg" id="cdCorteE"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm primary" id="cdCorteOk">💾 Guardar fecha de corte</button>${kcc.real? `<button class="btn sm" id="cdCorteDel">🗑️ Quitar este corte</button>`:""}</div></div>
 
       <button type="button" class="between" id="cdEdoCompras" style="width:100%;background:none;border:0;font:inherit;color:inherit;padding:4px 0;cursor:pointer"><span class="muted">Compras de este estado (${gEdo.length}) ›</span><b>${mx2(sum(gEdo))}</b></button>
       ${kc.alCorte!=null? `<div class="between"><span class="muted">Deuda al corte</span><b>${mx2(kc.alCorte)}</b></div>`:""}
@@ -2955,9 +2960,9 @@ function renderCtaDet(el){
       ${kc.manual!=null? `<div class="between"><span class="muted">Pago según tu app (capturado)</span><b>${mx2(kc.manual)}</b></div>`:""}
       ${kc.pagos? `<div class="between"><span class="muted">− Pagos desde el corte</span><b>${mx2(kc.pagos)}</b></div>`:""}
       <div class="between" style="border-top:1px solid var(--line);padding-top:6px"><span><b>Por pagar${kc.P? " antes del "+sDate(kc.P):""}</b></span><b class="${kc.pago!=null&&kc.pago<0.5?"pos":"neg"}">${kc.pago==null? "—" : kc.pago<0.5? "✅ Pagado" : mx2(kc.pago)}</b></div>
-      <div class="small muted">Lo que compres después del ${sDate(kc.C)} va al siguiente corte (${sDate(String(c.UltimoCorte||"").slice(0,10)===kc.C? sigCorte(+c.DiaCorte,sumDia(kc.C,21)) : sigCorte(+c.DiaCorte,sumDia(kc.C,1)))}). Deuda total hoy ${mx2(kc.hoy)}.</div>
-      <div class="f" style="margin-top:8px"><label>${kc.manual!=null? "Corregir" : "¿No coincide? Escribe"} el pago para no generar intereses que dice tu app</label><input id="cdPagoReal" inputmode="decimal" placeholder="${kc.est!=null? mx2(kc.est):"$0"}"></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" id="cdPagoOk">💾 Guardar pago del corte</button>${kc.manual!=null? `<button class="btn sm" id="cdPagoDel">↺ Usar el cálculo de la app</button>`:""}</div></div>` : esTC? `<div class="card"><div class="small muted">💡 Agrega el <b>día de corte</b> y el <b>día de pago</b> de esta tarjeta (hoja CUENTAS: DiaCorte, DiaPago) para saber cuánto pagar en cada estado de cuenta.</div></div>`:"";
+      <div class="small muted">Lo que compres después del ${sDate(kc.C)} va al siguiente corte (${sDate(kcc.sig)}${listaCortes(c).includes(kcc.sig)&&!cortesReales(c).includes(kcc.sig)? ", estimado":""}). Deuda total hoy ${mx2(kc.hoy)}.</div>
+      <div class="f" style="margin-top:8px"><label>¿No coincide con tu estado de cuenta? Escribe el «Saldo a pagar para no generar intereses»</label><input id="cdPagoReal" inputmode="decimal" placeholder="${kc.est!=null? mx2(kc.est):"$0"}"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" id="cdPagoOk">📌 Cuadrar con mi estado de cuenta</button>${kc.manual!=null? `<button class="btn sm" id="cdPagoDel">↺ Usar el cálculo de la app</button>`:""}</div></div>` : esTC? `<div class="card"><div class="small muted">💡 Agrega el <b>día de corte</b> y el <b>día de pago</b> de esta tarjeta (hoja CUENTAS: DiaCorte, DiaPago) para saber cuánto pagar en cada estado de cuenta.</div></div>`:"";
   const cuadreTC= esTC? `<div class="card priv"><h2>🧮 Cuadre con tu app de ${esc(n)}</h2><div class="small muted">Periodo: ${esc(lab)}</div>
       <div class="between"><span class="muted">Compras en el periodo (${g.length})</span><b>${mx2(T)}</b></div>
       <div class="between"><span class="muted">Pagos en el periodo (${pagosP.length})</span><b>${mx2(sum(pagosP))}</b></div>
@@ -2981,13 +2986,25 @@ function renderCtaDet(el){
     ${g.length? `<div class="card"><h2>Todas las compras</h2><div class="list">${g.map(m=>itemHTML(m,true)).join("")}</div></div>`:""}
     <div class="actions">${t==="Crédito"||t==="Departamental"? `<button class="btn" data-pagar="${esc(n)}">Registrar pago</button>`:""}${S.cta[n]? `<button class="btn primary" id="cdAdd">＋ Gasto con ${esc(n===AHORRO?"Efectivo guardado":n)}</button>`:""}</div>`;
   $$("[data-per]",el).forEach(x=>x.onclick=()=>{ S.ctaPer=x.dataset.per; renderSub(); });
+  { const cb=$("#cdCorteB",el); if(cb){ cb.onclick=()=>$("#cdCorteF",el).classList.toggle("hide");
+      const guardaC=(f,quitar)=>{ const e=$("#cdCorteE",el); if(!f) return e.textContent="Elige la fecha."; if(f>S.hoy) return e.textContent="El corte no puede ser una fecha futura.";
+        const prev=c.Cortes; api("addCorte",n,f,!!quitar).then(r=>{ c.Cortes= /\d{4}-\d\d-\d\d/.test(String(r))? r : (()=>{ const L=cortesReales({Cortes:prev}).filter(x=>x!==f); if(!quitar) L.push(f); return [...new Set(L)].sort().join(", "); })(); toast(quitar? "Corte del "+sDate(f)+" quitado" : "Corte real: "+sDate(f)); renderSub(); })
+          .catch(er=>{ c.Cortes=prev; e.textContent="No se guardó: "+(er.message||er)+(gsViejo()?" · Publica el nuevo Code.gs (o escribe la fecha en la columna Cortes de la hoja CUENTAS)":""); }); };
+      $("#cdCorteOk",el).onclick=()=>guardaC($("#cdCorteD",el).value);
+      const dq=$("#cdCorteDel",el); if(dq) dq.onclick=()=>guardaC(kcc.C,true); } }
   { const bd=$("#cdEdoCompras",el); if(bd){
       bd.onclick=()=>abrirZoom("Estado del "+sDate(kcc.C), n, gEdo, null);
     } }
   { const po=$("#cdPagoOk",el), pd=$("#cdPagoDel",el), pr=$("#cdPagoReal",el); if(pr) moneyInput(pr);
     const guardaPC=(v,fe)=>{ const prev={m:c.PagoCorte,f:c.PagoCorteFecha}; c.PagoCorte=v; c.PagoCorteFecha=fe; renderSub();
       api("pagoCorte",n,v,fe).then(()=>toast(v===""? "Se usará el cálculo de la app" : "Pago del corte guardado: "+mx2(v))).catch(er=>{ c.PagoCorte=prev.m; c.PagoCorteFecha=prev.f; renderSub(); toast("No se pudo: "+(er.message||er)+(gsViejo()?" · Publica el nuevo Code.gs":"")); }); };
-    if(po) po.onclick=()=>{ const v=Math.round((parseFloat(String(pr.value).replace(/[^0-9.]/g,""))||0)*100)/100; if(pr.value===""||!(v>=0)) return toast("Escribe el monto que dice tu app"); guardaPC(v,kc.C); };
+    /* Cuadra la deuda AL CORTE con tu estado de cuenta: la tarjeta queda con ese saldo en la fecha de corte; lo que compres o pagues después se suma/resta normal.
+       Así "Deuda al corte", "Por pagar" y "Deuda total hoy" coinciden con el banco aunque falten pagos, reembolsos o el saldo anterior no cuadrara. */
+    if(po) po.onclick=()=>{ const v=Math.round((parseFloat(String(pr.value).replace(/[^0-9.]/g,""))||0)*100)/100; if(pr.value===""||!(v>=0)) return toast("Escribe el saldo de tu estado de cuenta");
+      if(!po.dataset.ok){ po.dataset.ok="1"; po.textContent="¿Dejar la deuda al "+sDate(kc.C)+" en "+mx2(v)+"? Toca otra vez"; return; }
+      po.disabled=true; const prev={s:c.SaldoInicial,f:c.FechaSaldo}, base=Math.round((v+(kc.msi||0))*100)/100;
+      api("cuadrarCuenta",n,base,kc.C).then(()=>{ c.SaldoInicial=base; c.FechaSaldo=kc.C; if(kc.manual!=null) guardaPC("",""); toast("Listo: deuda al corte del "+sDate(kc.C)+" = "+mx2(v)+". No se creó ningún cargo ni cambió tu presupuesto."); renderSub(); })
+        .catch(er=>{ c.SaldoInicial=prev.s; c.FechaSaldo=prev.f; po.disabled=false; toast("No se pudo: "+(er.message||er)); }); };
     if(pd) pd.onclick=()=>guardaPC("",""); }
   { const fb=$("#cdFijar",el); if(fb) fb.onclick=()=>{ const v=Math.round((parseFloat(String($("#cdReal",el).value).replace(/[^0-9.]/g,""))||0)*100)/100;
       if(!fb.dataset.ok){ fb.dataset.ok="1"; fb.textContent="¿Dejar la deuda de "+n+" en "+mx2(v)+" desde hoy? Toca otra vez"; return; }
@@ -4051,7 +4068,7 @@ function insForm(nombre){
 }
 
 /* ================= Mejoras: avisos, dinero, cuadre, revisión, recurrentes, deshacer ================= */
-const GS_REQ="2026.11.29";
+const GS_REQ="2026.12.18";
 function gsViejo(){ return S.d && String(S.d.gsVersion||"") < GS_REQ; }
 function toastAct(msg,label,fn,ms){ const t=$("#toast"); t.innerHTML=`<span>${esc(msg)}</span><button class="tb" type="button">${esc(label)}</button>`; t.classList.add("on","act");
   $(".tb",t).onclick=()=>{ t.classList.remove("on","act"); fn(); }; clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("on","act"), ms||6000); }
@@ -4073,16 +4090,20 @@ function pagoTrasCorte(dp,C){ const [y,m,d]=C.split("-").map(Number); let Y=y,M=
 /* Último corte (C) y el anterior (C0). Si cambiaste tu día de corte, "UltimoCorte" es la fecha del último corte con el día viejo:
    los cortes hasta esa fecha se respetan y el día nuevo aplica desde el primer corte que caiga al menos 21 días después. */
 function sigCorte(dc,x){ const k=ultCorte(dc,x); if(k>=x) return k; const ym=addMonth(k.slice(0,7),1), L=new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate(); return ym+"-"+pad(Math.min(dc,L)); }
-function cortesCta(c){ const dc=+c.DiaCorte; if(!dc) return null; const h=S.hoy; let C=ultCorte(dc,h), C0=ultCorte(dc,sumDia(C,-1));
-  const F=String(c.UltimoCorte||"").slice(0,10);
-  if(/^\d{4}-\d\d-\d\d$/.test(F) && F<=h){ const nx=sigCorte(dc,sumDia(F,21));
-    if(h<nx){ C=F; C0=ultCorte(+F.slice(8,10),sumDia(F,-1)); } else if(C===nx) C0=F; }
-  /* Columna "CorteAnterior" en la hoja CUENTAS: fecha real del corte anterior cuando cambió el día de corte.
-     Ej. Klar pasó de 15 a 18: DiaCorte=18 y CorteAnterior=15/11/2026 → este estado va del 16 nov al 18 dic. */
-  const A=String(c.CorteAnterior||"").slice(0,10);
-  if(/^\d{4}-\d\d-\d\d$/.test(A) && A<C && C0>A && C0<=sumDia(A,25)) C0=A;
-  return {C, C0, desde:sumDia(C0,1)}; }
-function cicloTC(c){ const dc=+c.DiaCorte; if(!dc) return null; const n=c.Cuenta, C=cortesCta(c).C, P=c.DiaPago? pagoTrasCorte(+c.DiaPago,C) : null;
+/* Fechas de corte reales (columna "Cortes" de CUENTAS, o las que registras en la app) + estimadas con el DiaCorte después del último real.
+   Klar no siempre corta el mismo día (16, 17 o 18): registra la fecha real y la app la respeta. */
+function cortesReales(c){ const t=String(c.Cortes||"")+" "+String(c.CorteAnterior||"")+" "+String(c.UltimoCorte||"");
+  const L=[]; t.split(/[,;\s]+/).forEach(x=>{ x=x.trim(); let m=/^(\d{4})-(\d{2})-(\d{2})/.exec(x)||null; if(!m){ const d=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(x); if(d) m=[0,d[3],pad(+d[2]),pad(+d[1])]; } if(m) L.push(m[1]+"-"+m[2]+"-"+m[3]); });
+  return [...new Set(L)].sort(); }
+function listaCortes(c){ const dc=+c.DiaCorte, R=cortesReales(c), h=S.hoy, L=R.slice();
+  if(dc){ let e= R.length? sigCorte(dc,sumDia(R[R.length-1],21)) : ultCorte(dc,sumDia(h,-120)); const lim=sumDia(h,45); let g=0;
+    while(e<=lim&&g++<12){ L.push(e); e=sigCorte(dc,sumDia(e,21)); } }
+  return L.sort(); }
+function cortesCta(c){ if(!+c.DiaCorte&&!cortesReales(c).length) return null; const h=S.hoy, L=listaCortes(c);
+  const pas=L.filter(x=>x<=h), C=pas.length? pas[pas.length-1] : L[0], C0= pas.length>1? pas[pas.length-2] : ultCorte(+C.slice(8,10),sumDia(C,-1));
+  const nx=L.find(x=>x>C)||sigCorte(+c.DiaCorte||+C.slice(8,10),sumDia(C,21));
+  return {C, C0, desde:sumDia(C0,1), sig:nx, real:cortesReales(c).includes(C)}; }
+function cicloTC(c){ const kq=cortesCta(c); if(!kq) return null; const n=c.Cuenta, C=kq.C, P=c.DiaPago? pagoTrasCorte(+c.DiaPago,C) : null;
   const sC=saldoCuentaAl(n,C), hoy=Math.max(0,-(saldosCuentas()[n]||0));
   const msi=(S.d.msi||[]).filter(x=>x.Cuenta===n&&String(x.FechaCompra||"").slice(0,10)<=C).reduce((s,x)=>s+msiFechas(x).filter(fe=>fe>(P||C)).length*(+x.Mensualidad||0),0);
   const pagos=sum(S.movs.filter(m=>m.Tipo==="Pago tarjeta"&&m.CuentaDestino===n&&m.Fecha>C&&m.Fecha<=S.hoy));
@@ -4320,7 +4341,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.18-119";
+const APP_BUILD="2026.12.18-121";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
