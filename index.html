@@ -2967,7 +2967,7 @@ function renderCtaDet(el){
       <button class="btn sm hide" id="cdFijar" style="margin-top:8px">✅ Fijar mi deuda en este monto</button>
       <div class="small muted">Si no cuadra, revisa la lista de compras de este periodo contra los movimientos de tu app: ahí aparece lo que falta o sobra.</div></div>` : "";
   el.innerHTML=`<div class="card" style="background:linear-gradient(135deg,${c1},${c2});color:#fff;position:relative">${marcaImg(n,"mk-hd")}
-      <div class="small" style="opacity:.85">${esc(TIPO_TXT[t]||t)} · ${esc(lab)}</div>
+      <div class="small" style="opacity:.85;${marcaDom(n)? "padding-right:56px;":""}">${esc(TIPO_TXT[t]||t)} · ${esc(lab)}</div>
       <div class="small" style="opacity:.85;margin-top:8px">Gastaste con ${esc(n===AHORRO?"Efectivo guardado":n)}</div>
       <div class="big">${mx2(T)}</div>
       <div class="small" style="opacity:.85">${g.length} ${g.length===1?"compra":"compras"}${g.length? " · promedio "+mx(T/g.length):""}</div>
@@ -4320,7 +4320,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.18-118";
+const APP_BUILD="2026.12.18-119";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
