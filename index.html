@@ -1335,6 +1335,23 @@ function colchonSheet(c){ if(!c) return; const af=+c.ApoyoFondo||0;
   $("#cxOk",pk).onclick=()=>{ const v=parseFloat($("#cxM",pk).value); if(!(v>=0)) return $("#cxE",pk).textContent="Escribe un monto."; guarda(v); };
   $("#cxDel",pk).onclick=()=>{ const b=$("#cxDel",pk); if(!b.dataset.ok){ b.dataset.ok="1"; b.textContent="¿Seguro? Toca otra vez para quitarlo"; return; } guarda(0); };
 }
+/* ===== Cashback de tarjeta: reembolso que baja tu deuda (como en tu estado de cuenta: "Pagos y descuentos"). No es ingreso ni gasto: no toca tu presupuesto ni tu ahorro. ===== */
+function esCashback(m){ return m.Tipo==="Pago tarjeta" && !m.Cuenta && !m.Instrumento && /cashback|reembolso/i.test((m.Descripcion||"")+" "+(m.Nota||"")); }
+function cashbackForm(n, m){
+  ddSheet(m? "🎁 Editar cashback" : "🎁 Cashback de "+n, false, ()=>`
+    <div class="small muted">El cashback que te abona ${esc(n)} baja tu deuda igual que un pago. No cuenta como ingreso ni toca tu presupuesto.</div>
+    <div class="two" style="margin-top:8px"><div class="f"><label>Monto del cashback</label><input id="cbM" inputmode="decimal" value="${m? m.Monto:""}" placeholder="$0.00"></div>
+    <div class="f"><label>Fecha en que te lo abonaron</label><input id="cbF" type="date" value="${m? m.Fecha : S.hoy}"></div></div>
+    <div class="small neg" id="cbE"></div>
+    <button type="button" class="btn primary" id="cbOk" style="width:100%;margin-top:8px">Guardar cashback</button>
+    ${m? `<button type="button" class="btn" id="cbDel" style="width:100%;margin-top:8px;color:var(--neg)">🗑️ Eliminar</button>`:""}`, ()=>{}, null);
+  const pk=$("#pk"); moneyInput($("#cbM",pk));
+  $("#cbOk",pk).onclick=()=>{ const v=Math.round((parseFloat($("#cbM",pk).value)||0)*100)/100, f=$("#cbF",pk).value;
+    if(!(v>0)) return $("#cbE",pk).textContent="Escribe el monto exacto del cashback (con centavos)."; if(!f) return $("#cbE",pk).textContent="Falta la fecha.";
+    const o=Object.assign({}, m||{}, {ID:m? m.ID : uid(), Tipo:"Pago tarjeta", Fecha:f, Monto:v, Cuenta:"", CuentaDestino:n, Instrumento:"", Descripcion:"Cashback "+n, Nota:"Cashback · reembolso de la tarjeta", Categoria:"", Subcategoria:""});
+    guardarMovRapido(o); ddClose(); flush(); toast("Cashback de "+mx2(v)+" aplicado a "+n); render(); };
+  if(m) $("#cbDel",pk).onclick=()=>{ const b=$("#cbDel",pk); if(!b.dataset.ok){ b.dataset.ok="1"; b.textContent="¿Seguro? Toca otra vez"; return; } ddClose(); S.movs=S.movs.filter(x=>x.ID!==m.ID); sortMovs(); const pp=pend().filter(x=>!(x.op==="save"&&x.o.ID===m.ID)); pp.push({op:"del",id:m.ID}); setPend(pp); render(); toast("Cashback eliminado"); flush(); };
+}
 function pendIds(){ return new Set(pend().filter(p=>p.op==="save").map(p=>p.o.ID)); }
 function bindItems(root){ $$("[data-id]",root).forEach(b=>b.onclick=()=>{ const m=S.byId[b.dataset.id]; if(m) openForm(m); }); }
 /* Variación contra el periodo anterior (en $ y %): para gastos, subir es rojo */
@@ -2469,7 +2486,7 @@ function ctaOpts(tipos, sel, only){
   const g={}; S.d.cuentas.filter(c=>!String(c.Activa).toLowerCase().startsWith("n") && (only? c.Cuenta===only : (!tipos||tipos.includes(c.Tipo)))).forEach(c=>(g[c.Tipo] ||= []).push(c.Cuenta));
   return '<option value="">Elige…</option>'+Object.entries(g).map(([t,l])=>`<optgroup label="${esc(t)}">${l.map(c=>`<option${c===sel?" selected":""}>${esc(c)}</option>`).join("")}</optgroup>`).join("");
 }
-function openForm(m, lock){
+function openForm(m, lock){ if(m&&m.ID&&typeof esCashback==="function"&&esCashback(m)) return cashbackForm(m.CuentaDestino,m);
   m = m || {};
   F.lock = lock || null; F.descAuto = null; F.dupOk=false;
   { const tp = esTenate(m.Fuente) && m.Monto ? tenParts(m) : {app:0,prop:0}; $("#fTenA").value = tp.app||""; $("#fTenP").value = tp.prop||""; }
@@ -2945,7 +2962,7 @@ function renderCtaDet(el){
   const siD=insDet.length? saldosInversion() : null, salIns=insDet.reduce((s,k)=>s+((siD[k]||{}).saldo||0),0), ahIn=insDet.reduce((s,k)=>s+((siD[k]||{}).ctaAh||0),0);
   const porCat=group(g,"Categoria"), porDesc=group(g,m=>m.Descripcion||m.Subcategoria||"Sin concepto").slice(0,8);
   const pers=[...(cortes? [["corteAct","🧾 Estado de cuenta actual"],["corte","➡️ Después del corte"],["corteAnt","🗂️ Estado de cuenta anterior"]] : []),["cat","Catorcena"],["catAnt","Catorcena anterior"],["mes","Este mes"],["mesAnt","Mes anterior"],["anio","Este año"]].filter(([k])=>(cortes&&cortes[k])||perRango(k));
-  const deudaHoy= esTC? Math.max(0,-(saldosCuentas()[n]||0)) : 0, pagosP=S.movs.filter(m=>m.Tipo==="Pago tarjeta"&&m.CuentaDestino===n&&m.Fecha>=a&&m.Fecha<=b);
+  const deudaHoy= esTC? Math.max(0,-(saldosCuentas()[n]||0)) : 0, pagosT=S.movs.filter(m=>m.Tipo==="Pago tarjeta"&&m.CuentaDestino===n&&m.Fecha>=a&&m.Fecha<=b), cbP=pagosT.filter(esCashback), pagosP=pagosT.filter(m=>!esCashback(m));
   const kc= esTC? cicloTC(c) : null;
   const kcc= kc? cortesCta(c) : null, gEdo= kc? gastosCuenta(n,kcc.desde,kcc.C) : [];
   const edoTC= kc? `<div class="card priv"><h2>🧾 Estado de cuenta del ${sDate(kc.C)} ${kc.C.slice(0,4)}</h2>
@@ -2968,6 +2985,8 @@ function renderCtaDet(el){
   const cuadreTC= esTC? `<div class="card priv"><h2>🧮 Cuadre con tu app de ${esc(n)}</h2><div class="small muted">Periodo: ${esc(lab)}</div>
       <div class="between"><span class="muted">Compras en el periodo (${g.length})</span><b>${mx2(T)}</b></div>
       <div class="between"><span class="muted">Pagos en el periodo (${pagosP.length})</span><b>${mx2(sum(pagosP))}</b></div>
+      <div class="between"><span class="muted">🎁 Cashback en el periodo (${cbP.length})</span><b class="pos">${cbP.length? "−"+mx2(sum(cbP)) : mx2(0)}</b></div>
+      <button class="btn sm" id="cdCashback" style="margin:4px 0 6px">🎁 Registrar cashback</button>
       <div class="between" style="border-top:1px solid var(--line);padding-top:6px"><span><b>Deuda hoy en Finanzas RME</b></span><b class="neg">${mx2(deudaHoy)}</b></div>
       <div class="f" style="margin-top:8px"><label>¿Cuánto dice tu app de ${esc(n)} que debes hoy?</label><input id="cdReal" inputmode="decimal" placeholder="$0"></div>
       <div class="small" id="cdDif"></div>
@@ -2988,6 +3007,7 @@ function renderCtaDet(el){
     ${g.length? `<div class="card"><h2>Todas las compras</h2><div class="list">${g.map(m=>itemHTML(m,true)).join("")}</div></div>`:""}
     <div class="actions">${t==="Crédito"||t==="Departamental"? `<button class="btn" data-pagar="${esc(n)}">Registrar pago</button>`:""}${S.cta[n]? `<button class="btn primary" id="cdAdd">＋ Gasto con ${esc(n===AHORRO?"Efectivo guardado":n)}</button>`:""}</div>`;
   $$("[data-per]",el).forEach(x=>x.onclick=()=>{ S.ctaPer=x.dataset.per; renderSub(); });
+  { const bc=$("#cdCashback",el); if(bc) bc.onclick=()=>cashbackForm(n); }
   { const cb=$("#cdCorteB",el); if(cb){ cb.onclick=()=>$("#cdCorteF",el).classList.toggle("hide");
       const guardaC=(f,quitar)=>{ const e=$("#cdCorteE",el); if(!f) return e.textContent="Elige la fecha."; if(f>S.hoy) return e.textContent="El corte no puede ser una fecha futura.";
         const prev=c.Cortes; api("addCorte",n,f,!!quitar).then(r=>{ c.Cortes= /\d{4}-\d\d-\d\d/.test(String(r))? r : (()=>{ const L=cortesReales({Cortes:prev}).filter(x=>x!==f); if(!quitar) L.push(f); return [...new Set(L)].sort().join(", "); })(); toast(quitar? "Corte del "+sDate(f)+" quitado" : "Corte real: "+sDate(f)); renderSub(); })
@@ -4343,7 +4363,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.18-122";
+const APP_BUILD="2026.12.19-123";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
