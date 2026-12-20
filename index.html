@@ -666,6 +666,9 @@ details.mas .f{margin-top:6px}
 .mp-tip{font-size:12px;color:var(--muted);margin:2px 4px 10px;line-height:1.4}
 .mp-flash{animation:mpf 2.4s ease-out 1}
 @keyframes mpf{0%,40%{box-shadow:0 0 0 3px #6c8cff,0 0 18px #6c8cff88}100%{box-shadow:0 0 0 0 transparent}}
+.oc-l{display:flex;flex-direction:column;gap:2px;margin:0 0 4px 10px}
+.oc-i{display:flex;justify-content:space-between;gap:8px;width:100%;background:none;border:0;font:inherit;font-size:12px;color:var(--muted);padding:3px 0;text-align:left;cursor:pointer}
+.oc-i b{color:var(--ink);font-weight:600;white-space:nowrap}
 .mas-h{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 4px -4px}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}
 #toast .tb{background:none;border:0;color:#9fb0ff;font-weight:800;font-size:14px;padding:2px 4px;cursor:pointer}
@@ -3089,6 +3092,12 @@ function renderCtaDet(el){
   const deudaHoy= esTC? Math.max(0,-(saldosCuentas()[n]||0)) : 0, pagosT=S.movs.filter(m=>m.Tipo==="Pago tarjeta"&&m.CuentaDestino===n&&m.Fecha>=a&&m.Fecha<=b), cbP=pagosT.filter(esCashback), pagosP=pagosT.filter(m=>!esCashback(m));
   const kc= esTC? cicloTC(c) : null;
   const kcc= kc? cortesCta(c) : null, gEdo= kc? gastosCuenta(n,kcc.desde,kcc.C) : [];
+  // Cargos a la tarjeta que NO son gasto tuyo: 🔁 Mover de la tarjeta a efectivo/cuenta/inversión (p. ej. pagaste algo de alguien y te dieron el efectivo)
+  const otrosC=(x,y)=> esTC? S.movs.filter(m=>m.Cuenta===n&&m.Fecha>=x&&m.Fecha<=y&&(m.Tipo==="Transferencia"||(m.Tipo==="Inversión"&&m.MovInversion==="Aportación"))).sort((u,v)=>u.Fecha<v.Fecha?1:-1) : [];
+  const otrosHTML=(L,G)=> L.length? `<div class="between"><span class="muted">🔁 Cargos que no son gasto tuyo (${L.length})</span><b>${mx2(sum(L))}</b></div>
+      <div class="oc-l">${L.map(m=>`<button type="button" class="oc-i" data-oc="${esc(m.ID)}"><span>${sDate(m.Fecha)} · ${esc(n)} → ${esc(String(m.CuentaDestino||m.Instrumento||"").replace(/^INV:/,""))}${m.Descripcion? " · "+esc(m.Descripcion):""}</span><b>${mx2(m.Monto)}</b></button>`).join("")}</div>
+      <div class="between" style="border-top:1px dashed var(--line);padding-top:4px"><span class="muted">Total de cargos (como en tu app del banco)</span><b>${mx2(G+sum(L))}</b></div>` : "";
+  const ocEdo= kcc? otrosC(kcc.desde,kcc.C) : [], ocPer=otrosC(a,b);
   const edoTC= kc? `<div class="card priv"><h2>🧾 Estado de cuenta del ${sDate(kc.C)} ${kc.C.slice(0,4)}</h2>
       <div class="between small"><span class="muted">Periodo: ${sDate(kcc.desde)} – ${sDate(kcc.C)} · ${kcc.real? "✅ corte real" : "corte estimado (día "+(+c.DiaCorte)+")"}</span><button class="btn sm" id="cdCorteB">📅 Fecha real</button></div>
       <div id="cdCorteF" class="hide" style="margin:6px 0 8px;padding:10px;border-radius:12px;background:var(--bg)">
@@ -3098,6 +3107,7 @@ function renderCtaDet(el){
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm primary" id="cdCorteOk">💾 Guardar fecha de corte</button>${kcc.real? `<button class="btn sm" id="cdCorteDel">🗑️ Quitar este corte</button>`:""}</div></div>
 
       <button type="button" class="between" id="cdEdoCompras" style="width:100%;background:none;border:0;font:inherit;color:inherit;padding:4px 0;cursor:pointer"><span class="muted">Compras de este estado (${gEdo.length}) ›</span><b>${mx2(sum(gEdo))}</b></button>
+      ${otrosHTML(ocEdo,sum(gEdo))}
       ${kc.alCorte!=null? `<div class="between"><span class="muted">Deuda al corte</span><b>${mx2(kc.alCorte)}</b></div>`:""}
       ${kc.msi? `<div class="between"><span class="muted">− Meses sin intereses aún no facturados</span><b>${mx2(kc.msi)}</b></div>`:""}
       ${kc.manual!=null? `<div class="between"><span class="muted">Pago según tu app (capturado)</span><b>${mx2(kc.manual)}</b></div>`:""}
@@ -3108,6 +3118,7 @@ function renderCtaDet(el){
       <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" id="cdPagoOk">📌 Cuadrar con mi estado de cuenta</button>${kc.manual!=null? `<button class="btn sm" id="cdPagoDel">↺ Usar el cálculo de la app</button>`:""}</div></div>` : esTC? `<div class="card"><div class="small muted">💡 Agrega el <b>día de corte</b> y el <b>día de pago</b> de esta tarjeta (hoja CUENTAS: DiaCorte, DiaPago) para saber cuánto pagar en cada estado de cuenta.</div></div>`:"";
   const cuadreTC= esTC? `<div class="card priv"><h2>🧮 Cuadre con tu app de ${esc(n)}</h2><div class="small muted">Periodo: ${esc(lab)}</div>
       <div class="between"><span class="muted">Compras en el periodo (${g.length})</span><b>${mx2(T)}</b></div>
+      ${otrosHTML(ocPer,T)}
       <div class="between"><span class="muted">Pagos en el periodo (${pagosP.length})</span><b>${mx2(sum(pagosP))}</b></div>
       <div class="between"><span class="muted">🎁 Cashback en el periodo (${cbP.length})</span><b class="pos">${cbP.length? "−"+mx2(sum(cbP)) : mx2(0)}</b></div>
       <button class="btn sm" id="cdCashback" style="margin:4px 0 6px">🎁 Registrar cashback</button>
@@ -3132,6 +3143,7 @@ function renderCtaDet(el){
     <div class="actions">${t==="Crédito"||t==="Departamental"? `<button class="btn" data-pagar="${esc(n)}">Registrar pago</button>`:""}${S.cta[n]? `<button class="btn primary" id="cdAdd">＋ Gasto con ${esc(n===AHORRO?"Efectivo guardado":n)}</button>`:""}</div>`;
   $$("[data-per]",el).forEach(x=>x.onclick=()=>{ S.ctaPer=x.dataset.per; renderSub(); });
   { const bc=$("#cdCashback",el); if(bc) bc.onclick=()=>cashbackForm(n); }
+  $$("[data-oc]",el).forEach(x=>x.onclick=()=>{ const m=S.movs.find(k=>k.ID===x.dataset.oc); if(m) openForm(m); });
   { const cb=$("#cdCorteB",el); if(cb){ cb.onclick=()=>$("#cdCorteF",el).classList.toggle("hide");
       const guardaC=(f,quitar)=>{ const e=$("#cdCorteE",el); if(!f) return e.textContent="Elige la fecha."; if(f>S.hoy) return e.textContent="El corte no puede ser una fecha futura.";
         const prev=c.Cortes; api("addCorte",n,f,!!quitar).then(r=>{ c.Cortes= /\d{4}-\d\d-\d\d/.test(String(r))? r : (()=>{ const L=cortesReales({Cortes:prev}).filter(x=>x!==f); if(!quitar) L.push(f); return [...new Set(L)].sort().join(", "); })(); toast(quitar? "Corte del "+sDate(f)+" quitado" : "Corte real: "+sDate(f)); renderSub(); })
@@ -4487,7 +4499,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.19-125";
+const APP_BUILD="2026.12.20-126";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
