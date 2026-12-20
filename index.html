@@ -654,6 +654,18 @@ details.mas .f{margin-top:6px}
 .cq-item{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:14px;background:var(--bg)}
 .cq-in{display:flex;gap:8px;align-items:center}.cq-in input{flex:1;min-width:0}
 .cq-dif{font-size:12.5px;font-weight:700}
+.mp-q{margin:0 0 10px}
+.mp-g{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:12px 4px 6px}
+.mp-it{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 4px;border-bottom:1px solid var(--line);background:none;color:inherit}
+.mp-it:last-child{border-bottom:0}
+.mp-it .e{font-size:20px;width:30px;text-align:center;flex:none}
+.mp-it .t{font-weight:700;font-size:14px}
+.mp-it .s{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.35}
+.mp-it .r{display:inline-block;font-size:10.5px;font-weight:700;margin-top:5px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.mp-it .a{margin-left:auto;color:var(--muted);font-size:18px;flex:none}
+.mp-tip{font-size:12px;color:var(--muted);margin:2px 4px 10px;line-height:1.4}
+.mp-flash{animation:mpf 2.4s ease-out 1}
+@keyframes mpf{0%,40%{box-shadow:0 0 0 3px #6c8cff,0 0 18px #6c8cff88}100%{box-shadow:0 0 0 0 transparent}}
 .mas-h{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 4px -4px}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}
 #toast .tb{background:none;border:0;color:#9fb0ff;font-weight:800;font-size:14px;padding:2px 4px;cursor:pointer}
@@ -724,6 +736,10 @@ main.scrolled .filt .search{padding-top:9px;padding-bottom:9px}
       <div id="anBody" style="display:flex;flex-direction:column;gap:12px"></div>
     </section>
     <section class="page" id="p-mas">
+      <div class="mas-h">🧭 Guía</div>
+      <div class="card menu" style="padding:2px 12px">
+        <button class="item" data-sub="mapa"><span class="ico i">🧭</span><span class="grow"><div class="t">Mapa de la app</div><div class="s">Qué hay en cada botón y apartado · búscalo y te llevo</div></span><span class="arrow">›</span></button>
+      </div>
       <div class="mas-h">💰 Tu dinero</div>
       <div class="card menu" style="padding:2px 12px">
         <button class="item" data-sub="dinero"><span class="ico i">🗺️</span><span class="grow"><div class="t">¿Dónde está mi dinero?</div><div class="s">Cada peso: para gastar, invertido, vales y deudas</div></span><span class="arrow">›</span></button>
@@ -1110,7 +1126,7 @@ function go(v){ S.view=v; S.sub=null; $$(".page").forEach(p=>p.classList.toggle(
 function openSub(k, push){ if(push!==false){ (S.nav=S.nav||[]).push({v:S.view, sub:S.sub, top:$("#scr").scrollTop}); try{ history.pushState({fsub:S.nav.length},""); }catch(e){} } S.sub=k; $$(".page").forEach(p=>p.classList.toggle("on", p.id==="p-sub")); $("#bar").classList.add("sub"); $("#scr").scrollTop=0; render(); }
 function goBack(){ const o=(S.nav||[]).pop(); if(!o){ go(S.view||"mas"); return; } if(o.sub){ S.view=o.v; openSub(o.sub,false); } else go(o.v); requestAnimationFrame(()=>{ $("#scr").scrollTop=o.top||0; }); }
 $("#back").onclick=()=>{ if(history.state&&history.state.fsub&&(S.nav||[]).length) history.back(); else goBack(); };
-window.addEventListener("popstate",()=>{ if($("#pk")&&$("#pk").classList.contains("on")){ ddClose(); return; } if(S.sub&&(S.nav||[]).length) goBack(); });
+window.addEventListener("popstate",()=>{ if($("#pk")&&$("#pk").classList.contains("on")){ ddClose(); return; } if(S.mapaTab&&!S.sub&&S.view===S.mapaTab){ S.mapaTab=null; openSub("mapa",false); return; } if(S.sub&&(S.nav||[]).length) goBack(); });
 $$(".tab[data-v]").forEach(t=>t.onclick=()=>{ S.nav=[]; go(t.dataset.v); });
 $$("[data-sub]").forEach(b=>b.onclick=()=>openSub(b.dataset.sub));
 $("#addBtn").onclick=()=>openForm();
@@ -1577,9 +1593,10 @@ function rInicio(){
   const quick = Object.entries(S.freq).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k])=>S.mem[k]);
   const last = S.movs.slice(0,8);
   $("#p-inicio").innerHTML = hero + kpis + `
-    <div class="card"><div class="ini-h"><span class="ic b">🧭</span><h2>Accesos</h2></div><div class="ini-acc">${acc.map(([k,e,l])=>`<button data-acc="${k}"><span class="ic">${e}</span>${l}</button>`).join("")}</div></div>
+    <div class="card"><div class="ini-h"><span class="ic b">🧭</span><h2>Accesos</h2><button class="btn sm" id="iniMapa">🧭 Mapa</button></div><div class="ini-acc">${acc.map(([k,e,l])=>`<button data-acc="${k}"><span class="ic">${e}</span>${l}</button>`).join("")}</div></div>
     <div class="card" style="padding:12px 12px 4px"><div class="ini-h"><span class="ic b">🕘</span><h2>Últimos movimientos</h2><button class="btn sm" id="verTodos">Ver todos</button></div><div class="list">${(c&&+c.ApoyoFondo>0? colchonItem(c):"")+last.map(itemHTML).join("")||'<div class="empty">Sin movimientos</div>'}</div></div>`;
   $$("[data-acc]",$("#p-inicio")).forEach(b=>b.onclick=()=>openSub(b.dataset.acc));
+  { const bm=$("#iniMapa"); if(bm) bm.onclick=()=>openSub("mapa"); }
   bindAvisos($("#p-inicio")); const inb=$("#iniNom"); if(inb) inb.onclick=()=>abrirNomina((nominaPendiente(c)||{}).monto);
   const gd=$("#goDet"); if(gd&&c) gd.onclick=()=>{ S.mvModo="cat"; S.mvCat=c.ID; S.filtro="todos"; S.q=""; go("movs"); };
   $$("[data-q]",$("#p-inicio")).forEach(b=>b.onclick=()=>{ const m=S.mem[b.dataset.q]; openForm({Tipo:"Gasto", Descripcion:m.Descripcion, Categoria:m.Categoria, Subcategoria:m.Subcategoria, Vehiculo:m.Vehiculo, Cuenta:m.Cuenta}); });
@@ -2017,7 +2034,7 @@ function anAutos(){
 /* ================= Sub-páginas de "Más" ================= */
 function renderSub(){
   const k=S.sub, el=$("#p-sub");
-  setTitle(k, {ahorro:"Ahorros", cuentas:"Tarjetas y cuentas", msi:"Compras a meses", inv:"Inversiones", vales:"Vales de despensa", pres:"Presupuesto", ingresos:"Ingresos", arqueo:"Arqueo de efectivo", monedero:"Monedero Chedraui", dinero:"¿Dónde está mi dinero?", cuadre:"Cuadre guiado", revision:"Revisión de datos"}[k] || (k==="ctadet"? S.ctaDet : ""));
+  setTitle(k, {ahorro:"Ahorros", cuentas:"Tarjetas y cuentas", msi:"Compras a meses", inv:"Inversiones", vales:"Vales de despensa", pres:"Presupuesto", ingresos:"Ingresos", arqueo:"Arqueo de efectivo", monedero:"Monedero Chedraui", dinero:"¿Dónde está mi dinero?", cuadre:"Cuadre guiado", revision:"Revisión de datos", mapa:"Mapa de la app"}[k] || (k==="ctadet"? S.ctaDet : ""));
   if(k==="ahorro"){
     if(!S.ahAnio) S.ahAnio=+S.hoy.slice(0,4);
     const TODO=S.ahAnio==="todo", yHoy=+S.hoy.slice(0,4);
@@ -2147,6 +2164,7 @@ function renderSub(){
   if(k==="dinero") renderDinero(el);
   if(k==="cuadre") renderCuadre(el);
   if(k==="revision") renderRevision(el);
+  if(k==="mapa") renderMapa(el);
   if(k==="ingresos") renderIngresos(el);
   if(k==="msi"){
     const act=msiActivas().sort((a,b)=>b.pend-a.pend);
@@ -2288,6 +2306,93 @@ function efEntre(prev, hasta){   // hasta: arqueo posterior, o null = hasta ahor
   return {gas, ent, nG, nE, deb:Math.round(((+prev.Contado)+ent-gas)*100)/100}; }
 function efTxt(f, contado){ const d=Math.round((contado-f.deb)*100)/100;
   return `Gastaste ${mx2(f.gas)} en efectivo${f.ent? " · entraron "+mx2(f.ent):""} → debías tener ${mx2(f.deb)} · `+(Math.abs(d)<0.005? `<b class="pos">cuadra exacto ✓</b>` : d>0? `<b class="pos">sobran ${mx2(d)}</b>` : `<b class="neg">faltan ${mx2(-d)}</b>`); }
+
+/* ===== 🧭 Mapa de la app: qué hay en cada apartado y atajo para llegar ===== */
+const MAPA=[
+ ["🏠 Inicio",[
+  ["📊","Resumen de la catorcena","Lo gastado, presupuesto, ahorro, total de dinero y cuánto puedes gastar.",{v:"inicio"},"hoy saldo meta"],
+  ["🔔","Avisos","Nómina por registrar, pagos de tarjeta, promos del monedero y pendientes.",{v:"inicio",h:"Avisos"},"recordatorios pendientes"],
+  ["⏱️","Ritmo de gasto","Cuánto gastas por día contra tu promedio, la catorcena y el mes anterior.",{v:"inicio",h:"Ritmo de gasto"},"promedio diario"],
+  ["⚡","Registro rápido","Tus gastos más frecuentes: un toque y se llena todo.",{v:"inicio",h:"Registro rápido"},"frecuentes"],
+  ["🕘","Últimos movimientos","Lo último que registraste, incluido el colchón del fondo.",{v:"inicio",h:"Últimos movimientos"},"colchon fondo recientes"]]],
+ ["📋 Movimientos",[
+  ["🔎","Lista y buscador","Busca en todo tu historial y filtra con los chips.",{v:"movs",mv:"lista"},"buscar historial filtro"],
+  ["📅","Calendario","Gastos e ingresos por día o por mes; toca un día para ver el detalle.",{v:"movs",mv:"cal"},"dias meses"],
+  ["🎯","Presupuesto de la catorcena","Cuánto llevas contra tu presupuesto en el periodo.",{v:"movs",mv:"lista",h:"Presupuesto de la catorcena"},""],
+  ["🐷","Ahorro del periodo","Ingreso menos gasto del periodo que estás viendo.",{v:"movs",mv:"lista",h:"Ahorro del periodo"},""]]],
+ ["➕ Registrar (botón del centro)",[
+  ["🛒","Gasto","Con propina, compra en Chedraui (monedero), meses sin intereses, pagado con y colchón del fondo.",{t:"Gasto"},"propina propinas monedero chedraui msi meses pagado"],
+  ["💼","Ingreso","Nómina, prestaciones, El Tenate (ruta, app y propinas), perfumes y extras.",{t:"Ingreso"},"nomina tenate propina propinas aguinaldo perfumes"],
+  ["💳","Pago de tarjeta","Paga una tarjeta desde una cuenta o una inversión.",{t:"Pago tarjeta"},"pagar credito"],
+  ["🔁","Mover dinero","Entre cuentas, efectivo e inversiones (traspasos y retiros).",{t:"Transferencia"},"transferencia traspaso retiro efectivo"],
+  ["📈","Inversión","Aportación, retiro o rendimiento de una inversión.",{t:"Inversión"},"aportacion rendimiento sofipo"]]],
+ ["📊 Análisis",[
+  ["💰","Catorcena · Ingreso y ahorro","Lo que entró, lo que gastaste y lo que ahorraste en la catorcena.",{v:"anal",an:"cat",h:"Ingreso y ahorro"},""],
+  ["🏷️","Catorcena · Por categoría","En qué categorías se fue tu dinero; toca una para el detalle.",{v:"anal",an:"cat",h:"Por categoría"},"zoom"],
+  ["🤝","Propinas","Tus propinas aparte, en la vista de Catorcena, Mes o Año de Análisis.",{v:"anal",an:"cat",h:"Propinas"},"propina"],
+  ["📈","Tendencia","Gráfica de ingresos, gastos y ahorro por año, mes o catorcena.",{v:"anal",an:"tend",h:"Tendencia"},"grafica"],
+  ["📊","Rentabilidad por año","Margen de ahorro de cada año.",{v:"anal",an:"tend",h:"Rentabilidad"},"margen"],
+  ["⚖️","Mes · vs año anterior","El mes contra el mismo mes del año pasado.",{v:"anal",an:"mes",h:"vs"},"comparativo"],
+  ["💳","¿Con qué se pagó?","Cuánto pagaste con cada tarjeta, cuenta o efectivo.",{v:"anal",an:"mes",h:"Con qué se pagó"},"tarjeta efectivo"],
+  ["📊","Año · Mes a mes","Cada mes del año, con zoom por mes.",{v:"anal",an:"anio",h:"Mes a mes"},""],
+  ["🔮","Proyección al cierre","Cómo cerrarías el año a este ritmo.",{v:"anal",an:"anio",h:"Proyección"},""],
+  ["⚖️","Categorías vs año anterior","Diferencia en $ y variación % por categoría, en cascada.",{v:"anal",an:"anio",h:"Categorías vs"},"comparativo variacion diferencia"],
+  ["🔥","En qué se fue más","Los conceptos que más pesaron.",{v:"anal",an:"cat",h:"En qué se fue más"},""],
+  ["🚗","Autos","Consolidado de tus autos por categoría y subcategoría, y % de tu ingreso.",{v:"anal",an:"autos"},"cirrus taos gasolina"]]],
+ ["💰 Más · Tu dinero",[
+  ["🗺️","¿Dónde está mi dinero?","Para gastar, inversiones, vales y deudas; “¿De dónde sale?” y ajustar efectivo a tu arqueo.",{sub:"dinero"},"total dinero para gastar deudas"],
+  ["💳","Tarjetas de crédito","Deuda, estado de cuenta actual, después del corte y anterior. Toca una tarjeta para cuadrarla o registrar cashback.",{sub:"cuentas",h:"Tarjetas de crédito"},"corte estado de cuenta cashback klar cuadrar"],
+  ["💵","Débito y efectivo","Saldos de tus cuentas y de tu efectivo.",{sub:"cuentas",h:"Débito y efectivo"},"banco cuenta"],
+  ["🚚","El Tenate (cuenta)","Saldo de lo del Tenate.",{sub:"cuentas",h:"Tenate"},""],
+  ["📈","Inversiones","Saldos por SOFIPO y banco, inversiones a plazo, y 🔁 Mover.",{sub:"inv"},"sofipo nu plazo"],
+  ["🐷","Ahorros","Dónde está tu ahorro, meta por catorcena y total de dinero.",{sub:"ahorro"},"meta"],
+  ["🛟","Fondo de ahorro","Saldo del fondo, colchón y todo lo que entró por año, mes, catorcena y concepto.",{sub:"ahorro",h:"Fondo"},"colchon"],
+  ["🧮","¿Cuánto puedes gastar por catorcena?","Lo que te queda por catorcena cuidando tu meta de ahorro.",{sub:"ahorro",h:"Cuánto puedes gastar"},""],
+  ["🧺","Vales de despensa","Depósitos, gasto, saldo y artículos comprados con vales.",{sub:"vales"},""],
+  ["🟢","Monedero Chedraui","Lo que ganas en quincena con vales, lo que usas y tu saldo real.",{sub:"monedero"},"chedraui"],
+  ["💵","Arqueo de efectivo","Cuenta billetes y monedas; ve cuánto gastaste en efectivo entre arqueos y si sobra o falta.",{sub:"arqueo"},"billetes monedas cartera sobran faltan"]]],
+ ["📋 Más · Planeación y control",[
+  ["💼","Ingresos","De dónde vino tu dinero, por mes, catorcena y comparativo por año.",{sub:"ingresos",ig:"Todos"},"nomina"],
+  ["🚚","El Tenate: ruta, app y propinas","Cómo se divide lo que te paga El Tenate.",{sub:"ingresos",ig:"El Tenate",h:"Tenate"},"propina propinas ruta app"],
+  ["🎁","Prestaciones","Aguinaldo y demás prestaciones.",{sub:"ingresos",ig:"Prestaciones"},"aguinaldo"],
+  ["🧴","Perfumes","Tus ventas de perfumes: producto y envío.",{sub:"ingresos",ig:"Todos",h:"Perfumes"},"ventas envio"],
+  ["✨","Rendimientos de tus inversiones","Lo que ganaron tus inversiones en el periodo.",{sub:"ingresos",ig:"Todos",h:"Rendimientos"},"intereses"],
+  ["🎯","Presupuesto","Monto mensual por categoría.",{sub:"pres"},""],
+  ["📆","Compras a meses","Liverpool, Fábricas, Palacio, Sears y tarjetas.",{sub:"msi"},"msi meses sin intereses"],
+  ["⚖️","Cuadre guiado","Compara la app con tus apps del banco y corrige diferencias.",{sub:"cuadre"},""],
+  ["🩺","Revisión de datos","Gastos sin categoría, duplicados, movimientos en $0 y saldos viejos.",{sub:"revision"},"errores duplicados"]]],
+ ["⚙️ Más · Ajustes",[
+  ["🔄","Actualizar datos","Vuelve a leer tu hoja de Google.",{v:"mas",h:"Actualizar datos"},"sincronizar"],
+  ["🛟","Respaldar mi hoja","Guarda una copia completa en tu Drive.",{v:"mas",h:"Respaldar"},"respaldo"],
+  ["🔒","Entrar con huella","Activa o quita la huella al abrir la app.",{v:"mas",h:"huella"},"seguridad"],
+  ["📗","Abrir la hoja de Google","Catálogos, saldos iniciales y datos.",{v:"mas",h:"Abrir la hoja"},"sheet"]]]];
+const mpN=x=>String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+function mpRuta(d){ if(d.t) return "➕ Registrar › "+({"Transferencia":"🔁 Mover","Pago tarjeta":"Pago de tarjeta"}[d.t]||d.t);
+  if(d.sub) return "Más › "+({dinero:"¿Dónde está mi dinero?",cuentas:"Tarjetas y cuentas",inv:"Inversiones",ahorro:"Ahorros",vales:"Vales",monedero:"Monedero",arqueo:"Arqueo",ingresos:"Ingresos",pres:"Presupuesto",msi:"Compras a meses",cuadre:"Cuadre guiado",revision:"Revisión de datos"}[d.sub]||d.sub)+(d.ig&&d.ig!=="Todos"? " › "+d.ig:"");
+  if(d.v==="anal") return "Análisis › "+({cat:"Catorcena",tend:"Tendencia",mes:"Mes",anio:"Año",autos:"Autos"}[d.an]||"");
+  return ({inicio:"Inicio",movs:"Movimientos",mas:"Más"}[d.v]||d.v)+(d.mv==="cal"?" › Calendario":""); }
+function mpBuscar(root,h){ if(!h) return true; const q=mpN(h);
+  const el=[...root.querySelectorAll("h2, .item .t")].find(x=>mpN(x.textContent).includes(q)); if(!el) return false;
+  const box=el.closest(".card, .item")||el; box.scrollIntoView({block:"start",behavior:"smooth"}); box.classList.remove("mp-flash"); void box.offsetWidth; box.classList.add("mp-flash"); return true; }
+function mpIr(d){
+  if(d.t){ openForm(); setTimeout(()=>{ const b=$('#fTipo .chip[data-t="'+d.t+'"]'); if(b) b.click(); },60); return; }
+  if(d.sub){ if(d.sub==="ingresos"&&d.ig){ S.ig=S.ig||{per:"anio",ref:S.hoy,tipo:"Todos",a:"",b:""}; S.ig.tipo=d.ig; } openSub(d.sub); }
+  else { if(d.v==="movs"&&d.mv){ S.mvVista=d.mv; } go(d.v); if(d.v==="anal"&&d.an){ const b=$('#anSeg [data-a="'+d.an+'"]'); if(b) b.click(); }
+    S.mapaTab=d.v; try{ history.pushState({fmapa:1},""); }catch(e){} }
+  setTimeout(()=>{ const root=d.sub? $("#p-sub") : $("#p-"+d.v); const ok=mpBuscar(root,d.h);
+    if(!d.sub) toastAct(ok? "📍 "+mpRuta(d) : "Esa sección aparece cuando hay datos en el periodo que estás viendo","🧭 Mapa",()=>{ S.mapaTab=null; openSub("mapa"); },5000);
+    else if(!ok) toast("Esa sección aparece cuando hay datos en el periodo que estás viendo"); },350); }
+function renderMapa(el){
+  const q=S.mpQ||"", nq=mpN(q).trim(), W=nq.split(/\s+/).filter(Boolean);
+  const hit=it=>!W.length || W.every(w=>mpN(it[1]+" "+it[2]+" "+it[4]+" "+mpRuta(it[3])).includes(w));
+  let n=0; const html=MAPA.map(([g,L],gi)=>{ const R=L.map((it,i)=>[it,i]).filter(([it])=>hit(it)); n+=R.length; if(!R.length) return "";
+    return `<div class="mp-g">${esc(g)}</div><div class="card" style="padding:2px 12px">${R.map(([it,i])=>`<button type="button" class="mp-it" data-mp="${gi}-${i}"><span class="e">${it[0]}</span><span style="min-width:0"><div class="t">${esc(it[1])}</div><div class="s">${esc(it[2])}</div><span class="r">📍 ${esc(mpRuta(it[3]))}</span></span><span class="a">›</span></button>`).join("")}</div>`; }).join("");
+  el.innerHTML=`<input class="search mp-q" id="mpQ" type="search" placeholder="¿Qué buscas? Ej. propinas, corte, cashback…" value="${esc(q)}" aria-label="Buscar en la app">
+    <div class="mp-tip">Toca cualquier opción y te llevo directo a ese apartado. Para regresar aquí usa la flecha de atrás o el botón 🧭 Mapa.</div>
+    <div id="mpL">${html||`<div class="card"><div class="empty">No encontré “${esc(q)}”. Prueba con otra palabra.</div></div>`}</div>`;
+  const inp=$("#mpQ"); inp.oninput=()=>{ S.mpQ=inp.value; const pos=inp.selectionStart; renderMapa(el); const i2=$("#mpQ"); i2.focus(); try{ i2.setSelectionRange(pos,pos); }catch(e){} };
+  $$("[data-mp]",el).forEach(b=>b.onclick=()=>{ const [gi,i]=b.dataset.mp.split("-").map(Number); mpIr(MAPA[gi][1][i][3]); });
+}
 /* Lo que tienes hoy: inversiones + vales + efectivo real (arqueo) + débito. Es el mismo total en Inicio, Ahorros y ¿Dónde está mi dinero? */
 function dineroHoy(){ const b=saldosCuentas();
   const ef=S.d.cuentas.filter(k=>k.Tipo==="Efectivo"), deb=S.d.cuentas.filter(k=>k.Tipo==="Débito");
@@ -4382,7 +4487,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.19-124";
+const APP_BUILD="2026.12.19-125";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
