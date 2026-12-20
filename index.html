@@ -626,6 +626,7 @@ details.mas .f{margin-top:6px}
 .cm-r{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)} .cm-t{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:none;border:0;font:inherit;color:inherit;cursor:pointer;padding:0}
 .cm-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%} .cm-a{display:flex;flex-direction:column;align-items:flex-end;gap:4px} .cm-fb{font:inherit;font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink,inherit);max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .cm-fb.on{border-color:var(--primary);color:var(--primary);background:var(--primary-soft,#eef0ff)} .cm-o{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 10px} .cm-o .chip{font-size:13px}
+.aq-flujo{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--bg);display:flex;flex-direction:column;gap:3px}
 .mon-mini{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);cursor:pointer;font:inherit;color:inherit} .mon-mini .grow{flex:1;display:flex;flex-direction:column;gap:1px} .mon-mini b{font-size:20px} .mon-ic{font-size:26px}
 .mon-row{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;font:inherit;color:inherit;cursor:pointer} .mon-row:first-child{border-top:0} .mon-row .grow{min-width:0;flex:1} .mon-row .r{text-align:right;white-space:nowrap}
 .plz{padding:12px 0;border-top:1px solid var(--line)} .plz:first-of-type{border-top:0} .plz-h{padding:8px 0;border-top:1px dashed var(--line)}
@@ -2092,7 +2093,9 @@ function renderSub(){
     const b=saldosCuentas(), fondoD=ahorrosAnio(+S.hoy.slice(0,4)).fondo;
     const grupos=[["Tarjetas de crédito",["Crédito"],"💳 Crédito"],["Tarjetas de tienda",["Departamental"],"🛍️ Tienda"],["Débito y efectivo",["Débito","Efectivo"],"🏦 Débito y efectivo"],["Ahorro",["Ahorro"],"🐷 Ahorro"],["El Tenate",["Tenate"],"🚚 Tenate"],["Vales y fondo",["Vales","Fondo"],"🧺 Vales y fondo"]];
     const prox=d=>{ d=+d; if(!d) return ""; const [y,m,dd]=S.hoy.split("-").map(Number); let Y=y,M=m; if(dd>d){ M++; if(M>12){M=1;Y++;} } const last=new Date(Y,M,0).getDate(); return sDate(`${Y}-${String(M).padStart(2,"0")}-${String(Math.min(d,last)).padStart(2,"0")}`); };
-    const saldoDe=c=>{ const n=c.Cuenta, t=c.Tipo; if(t==="Tenate") return b[n]||0; if(t==="Vales") return valesSaldo(); if(t==="Fondo") return fondoD; if(t==="Ahorro") return saldoAhorroCta(); return b[n]||0; };
+    // Efectivo: lo que contaste en tu último arqueo ± lo registrado después (igual que en "¿Dónde está mi dinero?")
+    const DHc=dineroHoy(), unEf=S.d.cuentas.filter(k=>k.Tipo==="Efectivo").length===1;
+    const saldoDe=c=>{ const n=c.Cuenta, t=c.Tipo; if(t==="Efectivo"&&unEf&&DHc.ua) return DHc.EFr; if(t==="Tenate") return b[n]||0; if(t==="Vales") return valesSaldo(); if(t==="Fondo") return fondoD; if(t==="Ahorro") return saldoAhorroCta(); return b[n]||0; };
     const act=S.d.cuentas.filter(c=>!String(c.Activa).toLowerCase().startsWith("n"));
     const cred=act.filter(c=>c.Tipo==="Crédito"||c.Tipo==="Departamental"), deudaT=sum(cred.map(c=>({Monto:Math.max(0,-(b[c.Cuenta]||0))}))), limT=sum(cred.map(c=>({Monto:+c.LimiteCredito||0})));
     const liqC=sum(act.filter(c=>["Débito","Efectivo"].includes(c.Tipo)).map(c=>({Monto:b[c.Cuenta]||0}))), piT=presInvHoy().reduce((s,r)=>s+r.v,0), liq=liqC+piT;
@@ -2271,6 +2274,20 @@ function renderSub(){
   }
 }
 
+/* Flujo de efectivo entre un arqueo y otro (o hasta ahora): lo que gastaste y lo que entró en efectivo, y cuánto deberías tener */
+function arqT(a){ const x=/^A([0-9A-Z]{8})/.exec(String(a&&a.ID||"")); const t=x? parseInt(x[1],36):0; return t>1.5e12? t:0; }
+function efEntre(prev, hasta){   // hasta: arqueo posterior, o null = hasta ahora
+  const ef=S.d.cuentas.filter(k=>k.Tipo==="Efectivo").map(k=>k.Cuenta), pT=arqT(prev), hT=hasta? arqT(hasta) : 0, hF=hasta? hasta.Fecha : "9999-12-31";
+  const dentro=m=>{ const t=movT(m);
+    const trasP= m.Fecha>prev.Fecha || (m.Fecha===prev.Fecha && pT && t && t>pT);
+    const antesH= !hasta || m.Fecha<hF || (m.Fecha===hF && (!hT || !t || t<=hT));
+    return trasP && antesH; };
+  let gas=0, ent=0, nG=0, nE=0;
+  S.movs.filter(dentro).forEach(m=>effects(m).forEach(([k,v])=>{ if(!ef.includes(k)) return; if(v<0){ gas+=-v; nG++; } else { ent+=v; nE++; } }));
+  gas=Math.round(gas*100)/100; ent=Math.round(ent*100)/100;
+  return {gas, ent, nG, nE, deb:Math.round(((+prev.Contado)+ent-gas)*100)/100}; }
+function efTxt(f, contado){ const d=Math.round((contado-f.deb)*100)/100;
+  return `Gastaste ${mx2(f.gas)} en efectivo${f.ent? " · entraron "+mx2(f.ent):""} → debías tener ${mx2(f.deb)} · `+(Math.abs(d)<0.005? `<b class="pos">cuadra exacto ✓</b>` : d>0? `<b class="pos">sobran ${mx2(d)}</b>` : `<b class="neg">faltan ${mx2(-d)}</b>`); }
 /* Lo que tienes hoy: inversiones + vales + efectivo real (arqueo) + débito. Es el mismo total en Inicio, Ahorros y ¿Dónde está mi dinero? */
 function dineroHoy(){ const b=saldosCuentas();
   const ef=S.d.cuentas.filter(k=>k.Tipo==="Efectivo"), deb=S.d.cuentas.filter(k=>k.Tipo==="Débito");
@@ -2889,7 +2906,8 @@ function renderArqueo(el){
     <div style="display:flex;gap:8px"><button class="btn" id="arqLimpiar">↺ Ceros</button><button class="btn primary grow" id="arqGuardar">💾 Guardar arqueo</button></div>
     ${hist.length? `<div class="card"><h2>🗂️ Arqueos anteriores</h2><div class="small muted" style="margin-top:-4px">Contado · vs catorcena · cambio contra el arqueo anterior</div>${hist.map(h=>{ const i=histAll.indexOf(h), prev=i>0? histAll[i-1] : null, dv=prev? (+h.Contado)-(+prev.Contado) : null, hr=arqHora(h.Hora);
       return `<div style="padding:7px 0;border-bottom:1px solid var(--line)"><div class="between small"><b>${sDate(h.Fecha)} ${String(h.Fecha).slice(0,4)}${hr? " · "+esc(hr):""}</b><span class="priv"><b>${mx2(+h.Contado)}</b> · <span class="${+h.Diferencia<0?"neg":"pos"}" style="font-weight:700">${+h.Diferencia>=0?"+":""}${mx2(+h.Diferencia)}</span></span></div>
-        <div class="small muted priv" style="text-align:right">${dv==null? "Primer arqueo" : Math.abs(dv)<0.005? "= Igual que el anterior" : (dv<0? "↓ Salieron " : "↑ Entraron ")+mx2(Math.abs(dv))+" desde el "+sDate(prev.Fecha)}</div></div>`; }).join("")}</div>`:""}`;
+        <div class="small muted priv" style="text-align:right">${dv==null? "Primer arqueo" : (Math.abs(dv)<0.005? "= Igual que el anterior" : (dv<0? "↓ Bajó " : "↑ Subió ")+mx2(Math.abs(dv)))+" desde el "+sDate(prev.Fecha)}</div>
+        ${prev? `<div class="small priv" style="text-align:right;margin-top:2px">${efTxt(efEntre(prev,h), +h.Contado)}</div>`:""}</div>`; }).join("")}</div>`:""}`;
   const pinta=bump=>{ const k=calc(), dif=k.tot-k.q, ok=Math.abs(dif)<0.01;
     const t=$("#aqTot",el); t.textContent=mx2(k.tot); if(bump){ t.classList.add("bump"); setTimeout(()=>t.classList.remove("bump"),180); }
     $("#aqBil",el).textContent=mx2(k.bil); $("#aqMon",el).textContent=mx2(k.mon);
@@ -2903,7 +2921,8 @@ function renderArqueo(el){
       <div class="aq-res ${dif<0?"bad":"ok"}"><span class="e">${ok?"✅":dif>0?"👛":"⚠️"}</span><span class="grow"><b>${ok? "Cuadra exacto" : dif>0? "En cartera (extra)" : "Te falta"}</b>
         <div class="small muted">${ok? "Tu efectivo es justo lo que te queda de la catorcena." : dif>0? "Tienes más de lo que te queda del presupuesto: es dinero apartado, no para gastar en esta catorcena." : "Tienes menos de lo que te queda del presupuesto: revisa si falta capturar algún gasto en efectivo."}</div></span>
         <b class="mid ${dif<0?"neg":"pos"}">${ok?"":mx2(Math.abs(dif))}</b></div>
-      <div class="small muted">En la app, la cuenta Efectivo tiene ${mx2(ef)} (incluye lo apartado para pagar tarjetas).</div></div>`;
+      ${(()=>{ const u=arqUltimo(); if(!u) return `<div class="small muted">En la app, la cuenta Efectivo tiene ${mx2(ef)}.</div>`; const f=efEntre(u,null);
+        return `<div class="aq-flujo"><b>🧾 Desde tu arqueo del ${sDate(u.Fecha)}${arqHora(u.Hora)? " "+esc(arqHora(u.Hora)):""} (${mx2(+u.Contado)})</b><div class="small">${k.tot>0? efTxt(f,k.tot) : "Gastaste "+mx2(f.gas)+" en efectivo"+(f.ent? " · entraron "+mx2(f.ent):"")+" → deberías tener <b>"+mx2(f.deb)+"</b>. Cuenta tu efectivo para comparar."}</div><div class="small muted">Cuentas lo que registraste en efectivo: gastos, retiros, traspasos y pagos.</div></div>`; })()}</div>`;
     store("fc_arq",{c:D.c, otro:D.otro});
   };
   const pop=d=>{ const i=$(`[data-tap="${d}"]`,el); if(i){ i.classList.add("pop"); setTimeout(()=>i.classList.remove("pop"),140); } };
@@ -4363,7 +4382,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.19-123";
+const APP_BUILD="2026.12.19-124";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
