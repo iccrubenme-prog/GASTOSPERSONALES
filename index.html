@@ -1496,10 +1496,13 @@ function msiEstado(x){
   const meses=+x.Meses||1, men=+x.Mensualidad||0, F=msiFechas(x); if(!F.length) return {restan:0,pend:0,pagados:0,fechas:[]};
   const compra=String(x.FechaCompra||"").slice(0,10)||F[0];
   // meses (distintos) con al menos un pago registrado a esa tarjeta después de la compra
-  const mp=new Set(S.movs.filter(m=>m.Tipo==="Pago tarjeta"&&m.CuentaDestino===x.Cuenta&&m.Fecha>compra).map(m=>m.Fecha.slice(0,7)));
+  const pT=S.movs.filter(m=>m.Tipo==="Pago tarjeta"&&m.CuentaDestino===x.Cuenta);
+  const mp=new Set(pT.filter(m=>m.Fecha>compra).map(m=>m.Fecha.slice(0,7)));
   const viejo= F[F.length-1] < S.hoy && !mp.size;   // compras antiguas sin pagos capturados en la app: se dan por pagadas según su fecha
+  // antes del primer pago que registraste en la app a esta tarjeta no había seguimiento: esas mensualidades se dan por pagadas
+  const p0=pT.reduce((a,m)=>!a||m.Fecha<a? m.Fecha : a, "").slice(0,7), hist= p0? F.filter(fe=>fe.slice(0,7)<p0).length : 0;
   // cada mes con pago (a partir del mes del primer pago) cubre una mensualidad, en orden
-  const disp=viejo? F.filter(fe=>fe<=S.hoy).length : [...mp].filter(k=>k>=F[0].slice(0,7)).length;
+  const disp=viejo? F.filter(fe=>fe<=S.hoy).length : hist+[...mp].filter(k=>k>=(F[hist]||F[0]).slice(0,7)).length;
   const pagados=Math.min(meses,disp), est=F.map((_,i)=>i<pagados);
   const venc=F.filter((fe,i)=>!est[i]&&fe<S.hoy).length, prox=F.find((fe,i)=>!est[i])||null;
   return {restan:meses-pagados, pend:(meses-pagados)*men, pagados, fechas:F.map((fe,i)=>({fe,ok:est[i]})), venc, prox};
@@ -4499,7 +4502,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.20-126";
+const APP_BUILD="2026.12.21-128";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
