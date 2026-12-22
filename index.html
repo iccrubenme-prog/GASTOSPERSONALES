@@ -2304,9 +2304,13 @@ function renderSub(){
 function arqT(a){ const x=/^A([0-9A-Z]{8})/.exec(String(a&&a.ID||"")); const t=x? parseInt(x[1],36):0; return t>1.5e12? t:0; }
 function efEntre(prev, hasta){   // hasta: arqueo posterior, o null = hasta ahora
   const ef=S.d.cuentas.filter(k=>k.Tipo==="Efectivo").map(k=>k.Cuenta), pT=arqT(prev), hT=hasta? arqT(hasta) : 0, hF=hasta? hasta.Fecha : "9999-12-31";
-  const dentro=m=>{ const t=movT(m);
-    const trasP= m.Fecha>prev.Fecha || (m.Fecha===prev.Fecha && pT && t && t>pT);
-    const antesH= !hasta || m.Fecha<hF || (m.Fecha===hF && (!hT || !t || t<=hT));
+  // mismo día que el arqueo: va después solo si lo registraste ese mismo día y más tarde que el arqueo;
+  // si lo capturaste otro día con fecha atrasada, pasó durante ese día y ya estaba en lo que contaste
+  const dia=t=>{ const d=new Date(t); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); };
+  const despues=(m,aT)=>{ const t=movT(m); return !!(aT && t && t>aT && dia(t)===m.Fecha); };
+  const dentro=m=>{
+    const trasP= m.Fecha>prev.Fecha || (m.Fecha===prev.Fecha && despues(m,pT));
+    const antesH= !hasta || m.Fecha<hF || (m.Fecha===hF && !despues(m,hT));
     return trasP && antesH; };
   let gas=0, ent=0, nG=0, nE=0;
   S.movs.filter(dentro).forEach(m=>effects(m).forEach(([k,v])=>{ if(!ef.includes(k)) return; if(v<0){ gas+=-v; nG++; } else { ent+=v; nE++; } }));
@@ -4513,7 +4517,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.21-131";
+const APP_BUILD="2026.12.21-132";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
