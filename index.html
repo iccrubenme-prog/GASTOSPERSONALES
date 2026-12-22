@@ -815,11 +815,6 @@ main.scrolled .filt .search{padding-top:9px;padding-bottom:9px}
     <div class="f" data-for="propina"><label for="fProp">🤝 ¿Cuánto fue de propina? <span style="font-weight:400">(opcional)</span></label>
       <div style="display:flex;gap:6px;align-items:center"><input id="fProp" placeholder="$0" style="flex:1;min-width:0"><button type="button" class="chip" data-pp="10">10%</button><button type="button" class="chip" data-pp="15">15%</button><button type="button" class="chip" data-pp="all">Todo</button></div>
       <div class="small muted" id="fPropTxt">Va incluida en el monto y cuenta en su categoría; en Análisis verás tus propinas aparte.</div></div>
-    <div class="f" data-for="ched"><label class="chk"><input type="checkbox" id="fChed"> <span>🟢 Compra en <b>Chedraui</b> <span class="small muted" style="font-weight:400">(monedero)</span></span></label>
-      <div id="fChedW" class="hide" style="margin-top:6px"><div class="two"><div class="f"><label for="fChedG">➕ Monedero ganado</label><input id="fChedG" placeholder="$0"></div><div class="f"><label for="fChedU">➖ Pagué con monedero</label><input id="fChedU" placeholder="$0"></div></div>
-      <div class="small muted" id="fChedTxt"></div></div></div>
-    <div class="f" data-for="cfondo"><label class="chk" style="align-items:flex-start"><input type="checkbox" id="fCFondo"> <span>🛟 Este gasto lo cubre el <b>fondo de ahorro</b><div class="small muted" style="font-weight:400">Lo pagas con la tarjeta, pero el dinero sale del fondo: no cuenta en tu presupuesto y se descuenta del fondo.</div></span></label></div>
-    <div class="f" data-for="msi"><label for="fMsi">Meses sin intereses</label><select id="fMsi"><option value="">De contado</option><option>3</option><option>6</option><option>9</option><option>12</option><option>13</option><option>18</option><option>24</option></select></div>
   </div>
   <datalist id="dlSub"></datalist>
   <div data-for="veh" class="f"><label>¿Qué auto?</label><div class="chips" id="fVeh"></div></div>
@@ -830,6 +825,11 @@ main.scrolled .filt .search{padding-top:9px;padding-bottom:9px}
   <div class="f" data-for="Inversión"><label for="fIns">Instrumento</label><select id="fIns"></select></div>
   <div class="stack" style="display:flex;flex-direction:column;gap:14px">
     <div class="f" data-for="cta"><label for="fCta" id="fCtaL">Pagado con</label><select id="fCta"></select></div>
+    <div class="f" data-for="msi"><label for="fMsi">Meses sin intereses</label><select id="fMsi"><option value="">De contado</option><option>3</option><option>6</option><option>9</option><option>12</option><option>13</option><option>18</option><option>24</option></select></div>
+    <div class="f" data-for="cfondo"><label class="chk" style="align-items:flex-start"><input type="checkbox" id="fCFondo"> <span>🛟 Este gasto lo cubre el <b>fondo de ahorro</b><div class="small muted" style="font-weight:400">Lo pagas con la tarjeta, pero el dinero sale del fondo: no cuenta en tu presupuesto y se descuenta del fondo.</div></span></label></div>
+    <div class="f" data-for="ched"><label class="chk"><input type="checkbox" id="fChed"> <span>🟢 Compra en <b>Chedraui</b> <span class="small muted" style="font-weight:400">(monedero)</span></span></label>
+      <div id="fChedW" class="hide" style="margin-top:6px"><div class="two"><div class="f"><label for="fChedG">➕ Monedero ganado</label><input id="fChedG" placeholder="$0"></div><div class="f"><label for="fChedU">➖ Pagué con monedero</label><input id="fChedU" placeholder="$0"></div></div>
+      <div class="small muted" id="fChedTxt"></div></div></div>
     <div class="f" data-for="dst"><label for="fDst" id="fDstL">Entra a</label><select id="fDst"></select></div>
     <label class="chk hide" id="fPresInvW" style="display:flex;gap:8px;align-items:flex-start;margin:-4px 0 8px"><input type="checkbox" id="fPresInv"><span><b>🛒 Es presupuesto para gastar</b> (lo guardo en esta inversión para pagar tarjetas)<div class="small muted">No cuenta como ahorro: suma a tu presupuesto de la catorcena. El saldo de la inversión baja hasta que registres el pago de la tarjeta desde ella.</div></span></label>
     <div class="f hide" id="fRepW"><label class="chk"><input type="checkbox" id="fRepOn" checked> Repartir la nómina en presupuesto y ahorro</label>
@@ -1162,7 +1162,7 @@ function pantallaEntrar(msg){
   let u=$("#usarClave"); if(!u){ u=document.createElement("button"); u.id="usarClave"; u.type="button"; u.className="btn"; u.style.cssText="background:transparent;color:#fff;border:1px solid rgb(255 255 255 / .5);width:260px;margin-top:10px"; u.textContent="Usar mi clave"; $("#splash").appendChild(u); }
   u.classList.toggle("hide",!bio);
   r.textContent= bio? "🔒 Entrar con huella" : "Entrar";
-  const pasar=()=>{ r.classList.add("hide"); u.classList.add("hide"); $("#splash").classList.remove("listo");
+  const pasar=()=>{ store("fc_abierta","1"); r.classList.add("hide"); u.classList.add("hide"); $("#splash").classList.remove("listo");
     if(S.bloq&&S.d){ S.bloq=false; $("#splash").classList.add("hide"); render(); return; }   // solo estaba bloqueada: tus datos ya están cargados
     checarVersion(true).then(nueva=>{ if(!nueva) load(); }); };
   r.classList.remove("hide");
@@ -1178,13 +1178,13 @@ function pedirClaveSegura(){
   const f=$("#claveForm"); f.classList.remove("hide"); setTimeout(()=>$("#claveIn").focus(),100);
   f.onsubmit=ev=>{ ev.preventDefault(); const v=$("#claveIn").value.trim(); if(!v) return;
     if(claveGuardada()&&v!==store("fc_clave")){ $("#claveIn").value=""; $("#splashMsg").textContent="Clave incorrecta. Intenta de nuevo."; return; }
-    $("#claveIn").value=""; f.classList.add("hide"); if(S.d){ $("#splash").classList.add("hide"); render(); } else load(); };
+    $("#claveIn").value=""; f.classList.add("hide"); store("fc_abierta","1"); if(S.d){ $("#splash").classList.add("hide"); render(); } else load(); };
 }
 /* Se vuelve a bloquear si la app estuvo en segundo plano más de 1 minuto */
 let ocultaDesde=0;
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"){ ocultaDesde=Date.now(); return; }
-  if(huellaOn() && S.d && ocultaDesde && Date.now()-ocultaDesde>60000 && $("#splash").classList.contains("hide")){ S.bloq=true; S.bioAuto=false; closeForm(); if(typeof ddClose==="function") ddClose(); pantallaEntrar("App bloqueada."); }
+  if(false && huellaOn() && S.d && ocultaDesde && Date.now()-ocultaDesde>60000 && $("#splash").classList.contains("hide")){ S.bloq=true; S.bioAuto=false; closeForm(); if(typeof ddClose==="function") ddClose(); pantallaEntrar("App bloqueada."); }
 });
 function ofrecerHuella(){ if(huellaOn()||store("fc_bioNo")||!claveGuardada()) return;
   huellaDisponible().then(ok=>{ if(!ok) return; toastAct("🔒 Protege la app con tu huella","Activar",()=>{ huellaActivar().then(()=>{ toast("Huella activada: la app te la pedirá al entrar"); renderMas(); }).catch(()=>toast("No se activó la huella")); },12000); store("fc_bioNo",true); }); }
@@ -1192,7 +1192,7 @@ $("#salir").onclick=()=>{
   const b=$("#salir");
   if(b.dataset.arm!=="1"){ b.dataset.arm="1"; b.textContent="¿Salir?"; setTimeout(()=>{ b.dataset.arm=""; b.textContent="Salir"; },3000); return; }
   if(pend().length){ toast("Hay registros sin sincronizar; espera a tener señal antes de salir."); b.dataset.arm=""; b.textContent="Salir"; return; }
-  const guardada=claveGuardada();
+  const guardada=claveGuardada(); store("fc_abierta","");
   try{ sessionStorage.removeItem("fc_clave_ses"); if(!guardada) localStorage.removeItem("fc_cache"); }catch(e){}
   S.d=null; closeForm();
   S.nav=[]; go("inicio");
@@ -4154,7 +4154,9 @@ $("#sheet").addEventListener("submit", ev=>{ ev.preventDefault(); submit(false);
 $("#fAgain").onclick=()=>submit(true);
 
 syncBadge();
-pantallaEntrar(claveGuardada()? "Toca Entrar para ver tus finanzas." : null);
+// La sesión sigue abierta hasta que toques «Salir»: si no saliste, entra directo
+if(claveGuardada()&&store("fc_abierta")) setTimeout(()=>checarVersion(true).then(nueva=>{ if(!nueva) load(); }),0);
+else pantallaEntrar(claveGuardada()? "Toca Entrar para ver tus finanzas." : null);
 
 try{ if(!S.sub) setTitle(S.view||"inicio", TITLES[S.view||"inicio"]); }catch(e){}
 
@@ -4502,7 +4504,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.21-128";
+const APP_BUILD="2026.12.21-130";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
