@@ -669,6 +669,8 @@ details.mas .f{margin-top:6px}
 .oc-l{display:flex;flex-direction:column;gap:2px;margin:0 0 4px 10px}
 .oc-i{display:flex;justify-content:space-between;gap:8px;width:100%;background:none;border:0;font:inherit;font-size:12px;color:var(--muted);padding:3px 0;text-align:left;cursor:pointer}
 .oc-i b{color:var(--ink);font-weight:600;white-space:nowrap}
+.aq-del{margin-left:6px;background:none;border:1px solid var(--line);border-radius:999px;padding:1px 8px;font:inherit;font-size:11.5px;font-weight:700;color:var(--muted);cursor:pointer}
+.aq-del[data-arm="1"]{color:#c0392b;border-color:#c0392b}
 .mas-h{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 4px -4px}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}
 #toast .tb{background:none;border:0;color:#9fb0ff;font-weight:800;font-size:14px;padding:2px 4px;cursor:pointer}
@@ -934,7 +936,7 @@ let toastT; function toast(m){ const t=$("#toast"); t.textContent=m; t.classList
 const API_URL = "https://script.google.com/macros/s/AKfycbwGIeHfWXEUl7U7PtOCsCBfqeAPuGp2Dvm7jEDhtK8vN2y29mITmKA7ss8lU7M7iolwYg/exec";
 /* Bloqueo con indicador mientras se guarda algo directo en la hoja (inversiones, saldos reales, arqueo, respaldo):
    evita tocar otras cosas antes de que la hoja confirme. Los gastos/ingresos no lo necesitan: van a una cola que se reintenta sola. */
-const BLOQ={savePlazo:"Guardando inversión a plazo…", deletePlazo:"Eliminando…", cuadrarCuenta:"Cuadrando la cuenta…", saveInstrumento:"Guardando inversión…", deleteInstrumento:"Eliminando inversión…", addSaldoInversion:"Guardando saldo real…", saveArqueo:"Guardando arqueo…", respaldarAhora:"Guardando respaldo en tu Drive…"};
+const BLOQ={deleteArqueo:"Eliminando arqueo…", savePlazo:"Guardando inversión a plazo…", deletePlazo:"Eliminando…", cuadrarCuenta:"Cuadrando la cuenta…", saveInstrumento:"Guardando inversión…", deleteInstrumento:"Eliminando inversión…", addSaldoInversion:"Guardando saldo real…", saveArqueo:"Guardando arqueo…", respaldarAhora:"Guardando respaldo en tu Drive…"};
 let bloqN=0, bloqP=0, bloqT=null;
 const BQ_C=2*Math.PI*54;
 function bloqPinta(){ const o=$("#bloq"); if(!o) return; $(".bq-arc",o).style.strokeDashoffset=BQ_C*(1-bloqP); $(".bq-pct",o).textContent=Math.round(bloqP*100)+"%"; }
@@ -3016,7 +3018,7 @@ function renderArqueo(el){
     <div class="card priv" id="arqCuadre"></div>
     <div style="display:flex;gap:8px"><button class="btn" id="arqLimpiar">↺ Ceros</button><button class="btn primary grow" id="arqGuardar">💾 Guardar arqueo</button></div>
     ${hist.length? `<div class="card"><h2>🗂️ Arqueos anteriores</h2><div class="small muted" style="margin-top:-4px">Contado · vs catorcena · cambio contra el arqueo anterior</div>${hist.map(h=>{ const i=histAll.indexOf(h), prev=i>0? histAll[i-1] : null, dv=prev? (+h.Contado)-(+prev.Contado) : null, hr=arqHora(h.Hora);
-      return `<div style="padding:7px 0;border-bottom:1px solid var(--line)"><div class="between small"><b>${sDate(h.Fecha)} ${String(h.Fecha).slice(0,4)}${hr? " · "+esc(hr):""}</b><span class="priv"><b>${mx2(+h.Contado)}</b> · <span class="${+h.Diferencia<0?"neg":"pos"}" style="font-weight:700">${+h.Diferencia>=0?"+":""}${mx2(+h.Diferencia)}</span></span></div>
+      return `<div style="padding:7px 0;border-bottom:1px solid var(--line)"><div class="between small"><b>${sDate(h.Fecha)} ${String(h.Fecha).slice(0,4)}${hr? " · "+esc(hr):""}<button type="button" class="aq-del" data-aqdel="${esc(h.ID||"")}" aria-label="Eliminar arqueo">🗑️</button></b><span class="priv"><b>${mx2(+h.Contado)}</b> · <span class="${+h.Diferencia<0?"neg":"pos"}" style="font-weight:700">${+h.Diferencia>=0?"+":""}${mx2(+h.Diferencia)}</span></span></div>
         <div class="small muted priv" style="text-align:right">${dv==null? "Primer arqueo" : (Math.abs(dv)<0.005? "= Igual que el anterior" : (dv<0? "↓ Bajó " : "↑ Subió ")+mx2(Math.abs(dv)))+" desde el "+sDate(prev.Fecha)}</div>
         ${prev? `<div class="small priv" style="text-align:right;margin-top:2px">${efTxt(efEntre(prev,h), +h.Contado)}</div>`:""}</div>`; }).join("")}</div>`:""}`;
   const pinta=bump=>{ const k=calc(), dif=k.tot-k.q, ok=Math.abs(dif)<0.01;
@@ -3051,6 +3053,13 @@ function renderArqueo(el){
       .catch(e=>{ btn.disabled=false; btn.textContent="💾 Guardar arqueo"; toast(e.auth? "Clave incorrecta" : "No se pudo guardar: "+(e.message||e)+". Tu conteo sigue aquí."); });
   };
   pinta();
+  // 🗑️ eliminar un arqueo: primer toque pide confirmar, el segundo lo borra
+  $$("[data-aqdel]",el).forEach(b=>b.onclick=()=>{ const id=b.dataset.aqdel;
+    if(!id) return toast("Este arqueo no tiene ID; bórralo en la hoja ARQUEO.");
+    if(String(S.d.gsVersion||"")<"2026.12.21") return toast("Para eliminar arqueos, pega el Code.gs nuevo y publica una nueva versión.");
+    if(b.dataset.arm!=="1"){ b.dataset.arm="1"; b.textContent="¿Eliminar?"; setTimeout(()=>{ b.dataset.arm=""; b.textContent="🗑️"; },3000); return; }
+    b.disabled=true; api("deleteArqueo",id).then(()=>{ S.d.arqueos=(S.d.arqueos||[]).filter(x=>x.ID!==id); toast("Arqueo eliminado"); renderArqueo(el); render(); })
+      .catch(e=>{ b.disabled=false; b.dataset.arm=""; b.textContent="🗑️"; toast("No se pudo eliminar: "+(e.message||e)); }); });
 }
 /* ================= Títulos con icono animado ================= */
 const W='fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
@@ -4504,7 +4513,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.21-130";
+const APP_BUILD="2026.12.21-131";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
