@@ -680,6 +680,11 @@ details.mas .f{margin-top:6px}
 .cv-in{width:104px;flex:none;text-align:right;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;font-weight:700}
 .cv-all{flex:none;font-size:11px;padding:6px 8px}
 .cv-sum{padding:8px 2px;font-size:13.5px}.cv-sum .warn{color:#c77d00}
+.pp-h{margin-top:8px}
+.pp-l{display:flex;flex-direction:column;max-height:260px;overflow:auto;margin-top:4px}
+.pp-i{display:flex;justify-content:space-between;gap:8px;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:6px 0;font:inherit;font-size:13px;color:inherit;text-align:left;cursor:pointer}
+.pp-i>span:last-child{white-space:nowrap}
+.pp-t{border-top:1px solid var(--line);padding-top:6px;margin-top:2px;font-size:13.5px}
 .mas-h{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 4px -4px}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}
 #toast .tb{background:none;border:0;color:#9fb0ff;font-weight:800;font-size:14px;padding:2px 4px;cursor:pointer}
@@ -1257,7 +1262,9 @@ function propinasHTML(rows,etq){ const L=rows.filter(m=>propinaDe(m)>0); if(!L.l
   return `<div class="card priv"><div class="between"><h2>🤝 Propinas</h2><b>${mx2(P)}</b></div>
     <div class="small muted">${esc(etq||"")} · ${L.length} gasto${L.length>1?"s":""} con propina${parc.length? " · dejas en promedio "+(pp/(bp-pp)*100).toFixed(1)+"% sobre la cuenta":""}. Ya va incluido en cada categoría.</div>
     ${barsHTML(G,P)}
-    <div class="list">${L.slice(0,5).map(m=>`<div class="between small" style="padding:3px 0"><span>${sDate(m.Fecha)} · ${esc(m.Descripcion||"")}</span><span>${mx2(propinaDe(m))} <span class="muted">de ${mx2(m.Monto)}</span></span></div>`).join("")}</div></div>`; }
+    <div class="pp-h small muted">Todos tus gastos con propina (${L.length}) · toca uno para verlo</div>
+    <div class="pp-l">${L.slice().sort((u,v)=>u.Fecha<v.Fecha?1:u.Fecha>v.Fecha?-1:0).map(m=>`<button type="button" class="pp-i" onclick="(function(){const x=S.movs.find(k=>k.ID==='${String(m.ID).replace(/[^\w-]/g,"")}'); if(x) openForm(x);})()"><span>${sDate(m.Fecha)} · ${esc(m.Descripcion||m.Categoria||"")}</span><span>${mx2(propinaDe(m))} <span class="muted">de ${mx2(m.Monto)}</span></span></button>`).join("")}</div>
+    <div class="between pp-t"><b>Total de propinas</b><b>${mx2(P)}</b></div></div>`; }
 function cubreFondo(m){ return m.Cuenta===FONDO || m.CubreFondo==="Sí"; }
 /* Tipo de una fuente de ingreso. Las prestaciones de ley (aguinaldo, utilidades/PTU, prima vacacional, bono, fondo de ahorro)
    cuentan como Prestación aunque en la hoja FUENTES estén vacías, como "Extra" o escritas distinto (mayúsculas, acentos) */
@@ -4573,7 +4580,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.22-134";
+const APP_BUILD="2026.12.22-135";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
