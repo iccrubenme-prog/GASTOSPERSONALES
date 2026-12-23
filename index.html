@@ -1375,7 +1375,8 @@ function cubrirFuentes(c){
   add("AHORRO","🐷","Ahorro de esta catorcena","Baja tu ahorro y sube tu presupuesto", (x.A||0)+(prev.AHORRO||0));
   add("FONDO","🛟","Fondo de ahorro","Colchón del fondo", ahorrosAnio(c.Anio).fondo+(prev.FONDO||0));
   const sc=saldosCuentas();
-  S.d.cuentas.filter(k=>k.Activa!=="No"&&!["Crédito","Departamental","Efectivo"].includes(k.Tipo)&&k.Cuenta!==FONDO).forEach(k=>add(k.Cuenta,k.Tipo==="Tenate"?"🚚":"🏦",k.Cuenta,k.Tipo==="Tenate"?"El Tenate":(k.Tipo==="Ahorro"?"Efectivo guardado":"Cuenta "+String(k.Tipo||"").toLowerCase()),sc[k.Cuenta]||0));
+  const eg=efGuard();
+  S.d.cuentas.filter(k=>k.Activa!=="No"&&!["Crédito","Departamental","Efectivo"].includes(k.Tipo)&&k.Cuenta!==FONDO&&!(eg&&k.Cuenta===AHORRO&&!prev[AHORRO])).forEach(k=>add(k.Cuenta,k.Tipo==="Tenate"?"🚚":"🏦",k.Cuenta,k.Tipo==="Tenate"?"El Tenate":(k.Tipo==="Ahorro"?"Efectivo guardado":"Cuenta "+String(k.Tipo||"").toLowerCase()),sc[k.Cuenta]||0));
   const si=saldosInversion();
   Object.values(si).forEach(r=>{ if(r.i.Activo==="No") return; add(INV_PRE+r.i.Instrumento,"📈",r.i.Instrumento,"Inversión",r.saldo||0); });
   return {x,L,prev};
@@ -4572,7 +4573,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.22-133";
+const APP_BUILD="2026.12.22-134";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
