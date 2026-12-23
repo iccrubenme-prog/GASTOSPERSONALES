@@ -671,6 +671,15 @@ details.mas .f{margin-top:6px}
 .oc-i b{color:var(--ink);font-weight:600;white-space:nowrap}
 .aq-del{margin-left:6px;background:none;border:1px solid var(--line);border-radius:999px;padding:1px 8px;font:inherit;font-size:11.5px;font-weight:700;color:var(--muted);cursor:pointer}
 .aq-del[data-arm="1"]{color:#c0392b;border-color:#c0392b}
+.cv-btn{background:#fff!important;color:#2f3a8f!important;align-self:flex-start;display:inline-flex;align-items:center;gap:8px}
+.cv-car{font-size:12px;opacity:.7}
+.cv-l{display:flex;flex-direction:column;margin:6px 0}
+.cv-r{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
+.cv-i{font-size:20px;width:28px;text-align:center;flex:none}
+.cv-t{flex:1;min-width:0}.cv-t b{font-size:13.5px}
+.cv-in{width:104px;flex:none;text-align:right;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;font-weight:700}
+.cv-all{flex:none;font-size:11px;padding:6px 8px}
+.cv-sum{padding:8px 2px;font-size:13.5px}.cv-sum .warn{color:#c77d00}
 .mas-h{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 4px -4px}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}
 #toast .tb{background:none;border:0;color:#9fb0ff;font-weight:800;font-size:14px;padding:2px 4px;cursor:pointer}
@@ -1273,7 +1282,8 @@ function catRes(c){
   const GF=(+c.GastoFondo||0)+sum(gas.filter(cubreFondo));
   const AF=+c.ApoyoFondo||0;
   const AR=ahorroRealCat(c);
-  const P = AR!=null ? N-AR+AF : c.PptoGastos!==""&&c.PptoGastos!=null ? +c.PptoGastos : (A!=null? N-A+AF : 0);
+  const CV=cubreT(c), A0=ahorroCat0(c);
+  const P = AR!=null ? N-AR+AF+CV : c.PptoGastos!==""&&c.PptoGastos!=null ? +c.PptoGastos : (A0!=null? N-A0+AF+CV : 0);
   const GT=sum(gas.filter(m=>m.Cuenta===CAJA_T));
   const GE=sum(gas.filter(m=>m.Cuenta===AHORRO&&!cubreFondo(m)));   // pagado con Efectivo guardado: dinero aparte, no del presupuesto
   const Gord=G-GF-GT-GE;
@@ -1356,6 +1366,48 @@ function colchonSheet(c){ if(!c) return; const af=+c.ApoyoFondo||0;
       .catch(e=>{ $("#cxE",pk).textContent="No se guardó: "+(e.message||e); }); };
   $("#cxOk",pk).onclick=()=>{ const v=parseFloat($("#cxM",pk).value); if(!(v>=0)) return $("#cxE",pk).textContent="Escribe un monto."; guarda(v); };
   $("#cxDel",pk).onclick=()=>{ const b=$("#cxDel",pk); if(!b.dataset.ok){ b.dataset.ok="1"; b.textContent="¿Seguro? Toca otra vez para quitarlo"; return; } guarda(0); };
+}
+
+/* ===== 🧩 Cubrir lo que te pasaste del presupuesto: con el ahorro de la catorcena, el fondo, tus cuentas o inversiones (se puede repartir) ===== */
+function cubrirFuentes(c){
+  const x=catRes(c), prev={}; cubreL(c).forEach(k=>prev[k.de]=(prev[k.de]||0)+(+k.m)); prev.FONDO=+c.ApoyoFondo||0;
+  const L=[], add=(k,ico,t,sub,disp)=>{ disp=Math.round(disp*100)/100; if(disp>0.004||prev[k]) L.push({k,ico,t,sub,disp,cur:prev[k]||0}); };
+  add("AHORRO","🐷","Ahorro de esta catorcena","Baja tu ahorro y sube tu presupuesto", (x.A||0)+(prev.AHORRO||0));
+  add("FONDO","🛟","Fondo de ahorro","Colchón del fondo", ahorrosAnio(c.Anio).fondo+(prev.FONDO||0));
+  const sc=saldosCuentas();
+  S.d.cuentas.filter(k=>k.Activa!=="No"&&!["Crédito","Departamental","Efectivo"].includes(k.Tipo)&&k.Cuenta!==FONDO).forEach(k=>add(k.Cuenta,k.Tipo==="Tenate"?"🚚":"🏦",k.Cuenta,k.Tipo==="Tenate"?"El Tenate":(k.Tipo==="Ahorro"?"Efectivo guardado":"Cuenta "+String(k.Tipo||"").toLowerCase()),sc[k.Cuenta]||0));
+  const si=saldosInversion();
+  Object.values(si).forEach(r=>{ if(r.i.Activo==="No") return; add(INV_PRE+r.i.Instrumento,"📈",r.i.Instrumento,"Inversión",r.saldo||0); });
+  return {x,L,prev};
+}
+function cubrirSheet(c){
+  const {x,L,prev}=cubrirFuentes(c), curT=L.reduce((a,f)=>a+f.cur,0), meta=Math.round((Math.max(0,-x.queda)+curT)*100)/100;
+  ddSheet("🧩 Cubrir lo que te pasaste", false, ()=>`<div class="card priv cv-top"><div class="small muted">Catorcena ${+c.Num} · ${sDate(c.Inicio)}–${sDate(c.Fin)}</div>
+      <div class="between"><span>Te pasaste del presupuesto</span><b class="neg">${mx2(meta)}</b></div>
+      <div class="small muted">Elige de dónde sale; puedes repartirlo entre varias y no tiene que ser el 100%.</div></div>
+    <div class="cv-l">${L.map((f,i)=>`<div class="cv-r"><span class="cv-i">${f.ico}</span><div class="cv-t"><b>${esc(f.t)}</b><div class="small muted priv">${mx2(f.disp)} disponible</div></div>
+      <input class="cv-in" data-cv="${i}" value="${f.cur||""}"><button type="button" class="btn sm cv-all" data-cva="${i}">Resto</button></div>`).join("")||'<div class="empty">No tienes cuentas con dinero disponible.</div>'}</div>
+    <div class="cv-sum priv" id="cvSum"></div><div class="small neg" id="cvE"></div>
+    <button type="button" class="btn primary" id="cvOk" style="width:100%;margin-top:6px">Guardar</button>
+    <div class="small muted" style="margin-top:8px">🐷 Ahorro y 🛟 fondo se descuentan solos. Con cuentas e inversiones no se mueve dinero: solo sube tu presupuesto; cuando pagues tu tarjeta, regístralo desde esa cuenta.</div>`, ()=>{}, null);
+  const pk=$("#pk"), ins=$$("[data-cv]",pk); ins.forEach(moneyInput);
+  const val=i=>{ const v=parseFloat(ins[i].value); return v>0? v : 0; };
+  const tot=()=>Math.round(ins.reduce((a,_,i)=>a+val(i),0)*100)/100;
+  const pinta=()=>{ const t=tot(), f=Math.round((meta-t)*100)/100;
+    $("#cvSum",pk).innerHTML=`<div class="between"><span>Cubierto</span><b>${mx2(t)}</b></div><div class="between"><span>${f>0.004?"Falta por cubrir":f<-0.004?"Cubres de más":"Queda"}</span><b class="${f>0.004?"neg":f<-0.004?"warn":"pos"}">${Math.abs(f)<0.005? "✓ cubierto completo" : mx2(Math.abs(f))}</b></div>`;
+    let e=""; L.forEach((s,i)=>{ if(val(i)>s.disp+0.004) e=s.t+": solo tienes "+mx2(s.disp)+" disponible."; }); $("#cvE",pk).textContent=e; return !e; };
+  ins.forEach(el=>el.addEventListener("input",pinta));
+  $$("[data-cva]",pk).forEach(b=>b.onclick=()=>{ const i=+b.dataset.cva, otros=tot()-val(i); ins[i].value=Math.round(Math.max(0,Math.min(L[i].disp,meta-otros))*100)/100; pinta(); });
+  pinta();
+  $("#cvOk",pk).onclick=()=>{ if(!pinta()) return;
+    const nuevos=L.map((f,i)=>({de:f.k,m:Math.round(val(i)*100)/100})).filter(k=>k.m>0), nAF=(nuevos.find(k=>k.de==="FONDO")||{}).m||0, nCV=nuevos.filter(k=>k.de!=="FONDO");
+    const oAF=+c.ApoyoFondo||0, oCV=cubreT(c), nT=Math.round(nCV.reduce((a,k)=>a+k.m,0)*100)/100;
+    if((nCV.length||oCV) && String(S.d.gsVersion||"")<"2026.12.22") return $("#cvE",pk).textContent="Para cubrir con ahorro, cuentas o inversiones, pega el Code.gs nuevo y publica una nueva versión. Con el fondo sí funciona ya.";
+    const base=(c.PptoGastos!==""&&c.PptoGastos!=null)? +c.PptoGastos : x.P;
+    const o={ID:c.ID, ApoyoFondo:nAF||"", Cubrir:nCV.length? JSON.stringify(nCV) : "", PptoGastos:Math.round((base-oAF-oCV+nAF+nT)*100)/100};
+    const b=$("#cvOk",pk); b.disabled=true; b.textContent="Guardando…";
+    api("saveCatorcena",o).then(()=>{ Object.assign(c,o); ddClose(); toast("Listo: cubriste "+mx2(nAF+nT)+" de esta catorcena"); render(); })
+      .catch(e=>{ b.disabled=false; b.textContent="Guardar"; $("#cvE",pk).textContent="No se guardó: "+(e.message||e); }); };
 }
 /* ===== Cashback de tarjeta: reembolso que baja tu deuda (como en tu estado de cuenta: "Pagos y descuentos"). No es ingreso ni gasto: no toca tu presupuesto ni tu ahorro. ===== */
 function esCashback(m){ return m.Tipo==="Pago tarjeta" && !m.Cuenta && !m.Instrumento && /cashback|reembolso/i.test((m.Descripcion||"")+" "+(m.Nota||"")); }
@@ -1575,7 +1627,8 @@ function rInicio(){
           <div class="s">Gastado ${cts? mx2(x.Gord) : mx(x.Gord)} de <span class="priv">${cts? mx2(x.P) : mx(x.P)}</span>${x.GF? " (+"+mx(x.GF)+" del fondo)":""}${x.GE? " (+"+mx(x.GE)+" de efectivo guardado)":""}</div></div></div>
       ${(()=>{ const np=pas? null : nominaPendiente(c); return np? `<button class="btn" id="iniNom" style="background:#fff;color:#2f3a8f;font-weight:800">💼 Registrar nómina de la catorcena${np.monto? " · "+mx(np.monto):""}</button>`:""; })()}
       <div class="ini-chips priv">${est}<button class="ini-chip" id="goDet" style="border:0;color:#fff;cursor:pointer">📋 Ver detalle ›</button>${x.AF? `<span class="ini-chip">🛟 Incluye ${mx(x.AF)} del fondo</span>`:""}</div>
-      ${x.queda<0? (()=>{ const f=ahorrosAnio(c.Anio).fondo; const falta=Math.round(-x.queda*100)/100; return f>=falta? `<button class="btn sm" id="cubrir" style="background:#fff;color:#2f3a8f;align-self:flex-start">🛟 Cubrir <span class="priv">${mx2(falta)}</span> con el fondo <span class="priv">(disponible ${mx(f)})</span></button>` : `<div class="small" style="opacity:.85">El fondo no alcanza para cubrir la diferencia (disponible <span class="priv">${mx(f)}</span>).</div>`; })() : ""}</div>`;
+      ${x.queda<0? `<button class="btn sm cv-btn" id="cubrir"><span>🧩 Cubrir <span class="priv">${mx2(-x.queda)}</span> con…</span><span class="cv-car">▾</span></button>`
+        : (cubreT(c)||x.AF)? `<button class="btn sm cv-btn" id="cubrir"><span>🧩 Cubierto <span class="priv">${mx2(cubreT(c)+x.AF)}</span> · ver o cambiar</span><span class="cv-car">▾</span></button>` : ""}</div>`;
     kpis=`<div class="ini-kp"><button class="ini-k" id="goIng"><span class="ic g">💼</span><span class="l">Ingreso catorcena ›</span><span class="v pos priv">${mx(x.N)}</span></button>
       <button class="ini-k" id="goGas"><span class="ic r">🛒</span><span class="l">Gastado ›</span><span class="v neg">${mx(x.G)}</span></button>
       <button class="ini-k" id="goAho"><span class="ic b">🐷</span><span class="l">Ahorro apartado ›</span><span class="v priv">${x.A==null? "—" : mx(x.A)}</span></button></div>
@@ -1616,10 +1669,7 @@ function rInicio(){
   const nv=(d)=>{ S.iniOff=Math.min(0,(S.iniOff||0)+d); render(); window.scrollTo({top:0}); };
   const ip=$("#iniPrev"); if(ip) ip.onclick=()=>nv(-1); const inx=$("#iniNext"); if(inx&&!inx.disabled) inx.onclick=()=>nv(1); const ih=$("#iniHoy"); if(ih) ih.onclick=()=>{ S.iniOff=0; render(); };
   const ian=$("#iniAnal"); if(ian) ian.onclick=()=>go("anal");
-  const cb=$("#cubrir"); if(cb && c){ cb.onclick=()=>{ const x=catRes(c), falta=Math.round(-x.queda*100)/100; cb.disabled=true; cb.textContent="Guardando…";
-    const o={ID:c.ID, ApoyoFondo:(+c.ApoyoFondo||0)+falta, PptoGastos:x.P+falta};
-    api("saveCatorcena",o).then(()=>{ Object.assign(c,o); toast("Se pasaron "+mx(falta)+" del fondo a esta catorcena"); render(); })
-      .catch(e=>{ cb.disabled=false; cb.textContent="Reintentar"; toast("No se guardó: "+(e.message||e)); }); }; }
+  const cb=$("#cubrir"); if(cb && c) cb.onclick=()=>cubrirSheet(c);
   bindItems($("#p-inicio")); bindColchon($("#p-inicio"));
 }
 
@@ -2433,7 +2483,7 @@ function ahorroChart(serie){
 function planForm(c, done){
   if(!c) return;
   const mc=metaCat(Object.assign({},c,{Num:+c.Num-1})), sug=Math.round(mc.rest>0? Math.max(0,mc.falta)/mc.rest : 0);
-  const A=ahorroCat(c), I=+c.IngresoEsperado||0, AF0=+c.ApoyoFondo||0;
+  const A=ahorroCat0(c), I=+c.IngresoEsperado||0, AF0=+c.ApoyoFondo||0, CV0=cubreT(c);
   const fondoDisp=ahorrosAnio(c.Anio).fondo+AF0;   // lo que hay en el fondo sin contar el colchón actual de esta catorcena
   const box=document.createElement("div");
   box.style.cssText="position:fixed;inset:0;background:rgb(8 10 20 / .5);display:flex;align-items:flex-end;z-index:45";
@@ -2453,7 +2503,7 @@ function planForm(c, done){
     <div class="actions"><button type="submit" class="btn primary">Guardar plan</button></div></form>`;
   document.body.appendChild(box);
   const f=box.querySelector("form"), inI=$("#plI",box), inA=$("#plA",box), inF=$("#plF",box), err=box.querySelector("[data-err]");
-  const calc=()=>{ const i=+inI.value||0, a=+inA.value||0, fo=+inF.value||0, p=i-a+fo;
+  const calc=()=>{ const i=+inI.value||0, a=+inA.value||0, fo=+inF.value||0, p=i-a+fo+CV0;
     $("#plvI",box).textContent=mx(i); $("#plvA",box).textContent=mx(a); $("#plvF",box).textContent=mx(fo);
     $("#plvP",box).textContent=mx(p); $("#plvP",box).className="mid priv"+(p<0?" neg":"");
     err.textContent = fo>fondoDisp? "El colchón es mayor a lo que hay en el fondo ("+mx(fondoDisp)+")." : p<0? "El ahorro es mayor que el ingreso: el presupuesto queda negativo." : "";
@@ -3993,7 +4043,12 @@ function plzCerrar(p){
 function ahorroPlan(c){ const v = c.AhorroCatorcena!==undefined ? c.AhorroCatorcena : c.MetaAhorro; return v===""||v==null ? null : +v; }
 function ahorroRealCat(c){ const L=S.movs.filter(m=>m.Tipo==="Ingreso"&&m.Fuente===NOMINA&&m.Fecha>=c.Inicio&&m.Fecha<=c.Fin);
   if(!L.some(esParteNom)) return null; return sum(L.filter(esAhorroNom)); }
-function ahorroCat(c){ const r=ahorroRealCat(c); return r!=null? r : ahorroPlan(c); }
+function cubreL(c){ try{ const v=JSON.parse(c&&c.Cubrir||"[]"); return Array.isArray(v)? v.filter(x=>x&&x.de&&+x.m>0) : []; }catch(e){ return []; } }
+function cubreA(c){ return Math.round(cubreL(c).filter(x=>x.de==="AHORRO").reduce((a,x)=>a+(+x.m),0)*100)/100; }
+function cubreT(c){ return Math.round(cubreL(c).reduce((a,x)=>a+(+x.m),0)*100)/100; }
+function ahorroCat0(c){ const r=ahorroRealCat(c); return r!=null? r : ahorroPlan(c); }
+// lo que cubriste con el ahorro de la catorcena baja tu ahorro apartado
+function ahorroCat(c){ const a=ahorroCat0(c); return a==null? (cubreA(c)? -cubreA(c) : null) : Math.round((a-cubreA(c))*100)/100; }
 function destDe(m){ return esInvDirecto(m)? "📈 "+m.Instrumento : (m.CuentaDestino||"Sin cuenta"); }
 function distribHTML(R,per){
   if(!R.length) return "";
@@ -4517,7 +4572,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.21-132";
+const APP_BUILD="2026.12.22-133";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
