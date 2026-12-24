@@ -1090,6 +1090,7 @@ function rowToObj(r){ const o={}; S.d.movH.forEach((h,i)=>o[h]=r[i]); o.Monto=+o
 function build(){
   const d=S.d;
   S.hoy = hoyLocal();
+  partirCatorcenas(d);
   if(!S.mes){ S.mes=S.hoy.slice(0,7); S.anMes=S.mes; S.anAnio=+S.hoy.slice(0,4); }
   S.movs = d.movs.map(rowToObj).filter(m=>m.Fecha && m.Tipo);
   applyPending();
@@ -1284,6 +1285,30 @@ function esExtra(f){ const t=fuenteTipo(f); return t==="Extra" || (!t && f!==NOM
 /* Concepto para comparar prestaciones: si la fuente es genérica, se toma del concepto (ej. "Otras prestaciones" con concepto "Aguinaldo") */
 function concPrest(m){ const t=(m.Fuente||"")+" "+(m.Descripcion||"");
   return /aguinaldo/i.test(t)? "Aguinaldo" : /utilidad|ptu/i.test(t)? "Utilidades (PTU)" : /vacaci|prima/i.test(t)? "Vacaciones / prima" : /^bono|bono/i.test(m.Fuente||"")? (m.Fuente||"Bono") : m.Fuente||"Otro"; }
+
+/* ===== Cierre de año: una catorcena que cruza al año siguiente se parte en dos ===== */
+const sigDia=f=>{ const d=new Date(f+"T12:00:00"); d.setDate(d.getDate()+1); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); };
+const diasEntre=(a,b)=>Math.round((new Date(b+"T12:00:00")-new Date(a+"T12:00:00"))/864e5)+1;
+function partirCatorcenas(d){
+  (d.catorcenas||[]).filter(c=>c.Inicio&&c.Fin&&c.Inicio.slice(0,4)<c.Fin.slice(0,4)).forEach(c=>{
+    const y=c.Inicio.slice(0,4), y2=String(+y+1), fin=c.Fin, tid=String(c.ID)+"-0";
+    c.Fin=y+"-12-31";
+    if(!d.catorcenas.some(k=>k.ID===tid)) d.catorcenas.push({ID:tid, Num:0, Anio:+y2, Inicio:y2+"-01-01", Fin:fin, IngresoEsperado:"", AhorroCatorcena:"", PptoGastos:"", ApoyoFondo:"", Cubrir:""});
+    if(S.partiendo&&S.partiendo[c.ID]) return; S.partiendo=S.partiendo||{}; S.partiendo[c.ID]=1;
+    if(String(d.gsVersion||"")>="2026.12.24") api("dividirCatorcena",c.ID).then(()=>toast("Catorcena "+(+c.Num)+" partida: hasta el 31 dic y catorcena 0 del 1 ene")).catch(()=>{});
+    else toast("Para guardar la división de la catorcena "+(+c.Num)+" en tu hoja, pega el Code.gs nuevo y publica una nueva versión.");
+  }); }
+// pareja de cierre de año: la que termina el 31 dic y la catorcena 0 que sigue
+function catCola(c){ return String(c.Fin).slice(5)==="12-31"? S.d.catorcenas.find(k=>+k.Num===0&&k.Inicio===sigDia(c.Fin)) : null; }
+function catCabeza(c){ return +c.Num===0&&String(c.Inicio).slice(5)==="01-01"? S.d.catorcenas.find(k=>k.Fin===String(+c.Inicio.slice(0,4)-1)+"-12-31"&&catCola(k)===c) : null; }
+// presupuesto base (sin colchón ni coberturas) de la catorcena completa y la parte que le toca a cada lado por días
+function repartoCierre(h){ const t=catCola(h); if(!t) return null; const b=pBase(h), dA=diasEntre(h.Inicio,h.Fin), dT=dA+diasEntre(t.Inicio,t.Fin);
+  const pA=Math.round(b.base*dA/dT*100)/100; return {t, base:b.base, dA, dB:dT-dA, dT, pA, pB:Math.round((b.base-pA)*100)/100}; }
+function pBase(c){
+  const r=inRange(c.Inicio,c.Fin), nom=r.filter(m=>m.Tipo==="Ingreso"&&m.Fuente===NOMINA);
+  const N=nom.length? sum(nom) : (+c.IngresoEsperado||0), AF=+c.ApoyoFondo||0, AR=ahorroRealCat(c), CV=cubreT(c), A0=ahorroCat0(c);
+  const P = AR!=null ? N-AR+AF+CV : c.PptoGastos!==""&&c.PptoGastos!=null ? +c.PptoGastos : (A0!=null? N-A0+AF+CV : AF+CV);
+  return {P, AF, CV, base:Math.round((P-AF-CV)*100)/100}; }
 function catRes(c){
   const r=inRange(c.Inicio,c.Fin);
   const gas=r.filter(m=>m.Tipo==="Gasto"&&!pagoVales(m));
@@ -1296,7 +1321,10 @@ function catRes(c){
   const AF=+c.ApoyoFondo||0;
   const AR=ahorroRealCat(c);
   const CV=cubreT(c), A0=ahorroCat0(c);
-  const P = AR!=null ? N-AR+AF+CV : c.PptoGastos!==""&&c.PptoGastos!=null ? +c.PptoGastos : (A0!=null? N-A0+AF+CV : 0);
+  let P = AR!=null ? N-AR+AF+CV : c.PptoGastos!==""&&c.PptoGastos!=null ? +c.PptoGastos : (A0!=null? N-A0+AF+CV : 0);
+  // cierre de año: el presupuesto se reparte por días entre el resto del año y la catorcena 0; el ahorro se queda completo en el año que termina
+  { const R=repartoCierre(c); if(R) P=R.pA+AF+CV;
+    const h=catCabeza(c); if(h){ const R2=repartoCierre(h); if(R2) P=R2.pB+AF+CV; } }
   const GT=sum(gas.filter(m=>m.Cuenta===CAJA_T));
   const GE=sum(gas.filter(m=>m.Cuenta===AHORRO&&!cubreFondo(m)));   // pagado con Efectivo guardado: dinero aparte, no del presupuesto
   const Gord=G-GF-GT-GE;
@@ -1388,7 +1416,7 @@ function colchonSheet(c){ if(!c) return; const af=+c.ApoyoFondo||0;
     <button type="button" class="btn" id="cxDel" style="width:100%;margin-top:8px;color:var(--neg)">🗑️ Quitar colchón (cancelar la operación)</button>
     <div class="small muted" style="margin-top:8px">Al quitarlo, el presupuesto de la catorcena baja ${mx2(af)} y ese dinero vuelve a contar como disponible en el fondo.</div>`, ()=>{}, null);
   const pk=$("#pk"); moneyInput($("#cxM",pk));
-  const guarda=(nv)=>{ nv=Math.round(Math.max(0,nv)*100)/100; const base=(c.PptoGastos!==""&&c.PptoGastos!=null)? +c.PptoGastos : catRes(c).P;
+  const guarda=(nv)=>{ nv=Math.round(Math.max(0,nv)*100)/100; const base=(c.PptoGastos!==""&&c.PptoGastos!=null)? +c.PptoGastos : pBase(c).P;
     const o={ID:c.ID, ApoyoFondo:nv||"", PptoGastos:Math.round((base-af+nv)*100)/100};
     return api("saveCatorcena",o).then(()=>{ Object.assign(c,o); ddClose(); toast(nv? "Colchón ajustado a "+mx2(nv) : "Colchón quitado: el presupuesto bajó "+mx2(af)); render(); })
       .catch(e=>{ $("#cxE",pk).textContent="No se guardó: "+(e.message||e); }); };
@@ -1432,7 +1460,7 @@ function cubrirSheet(c){
     const nuevos=L.map((f,i)=>({de:f.k,m:Math.round(val(i)*100)/100})).filter(k=>k.m>0), nAF=(nuevos.find(k=>k.de==="FONDO")||{}).m||0, nCV=nuevos.filter(k=>k.de!=="FONDO");
     const oAF=+c.ApoyoFondo||0, oCV=cubreT(c), nT=Math.round(nCV.reduce((a,k)=>a+k.m,0)*100)/100;
     if((nCV.length||oCV) && String(S.d.gsVersion||"")<"2026.12.22") return $("#cvE",pk).textContent="Para cubrir con ahorro, cuentas o inversiones, pega el Code.gs nuevo y publica una nueva versión. Con el fondo sí funciona ya.";
-    const base=(c.PptoGastos!==""&&c.PptoGastos!=null)? +c.PptoGastos : x.P;
+    const base=(c.PptoGastos!==""&&c.PptoGastos!=null)? +c.PptoGastos : pBase(c).P;
     const meta=nAF? [{de:"@FONDO", f:(nAF!==oAF? S.hoy : colchonFecha(c))}] : [], todo=nCV.concat(meta);
     const o={ID:c.ID, ApoyoFondo:nAF||"", Cubrir:todo.length? JSON.stringify(todo) : "", PptoGastos:Math.round((base-oAF-oCV+nAF+nT)*100)/100};
     const b=$("#cvOk",pk); b.disabled=true; b.textContent="Guardando…";
@@ -2528,7 +2556,7 @@ function planForm(c, done){
       <div class="between small"><span class="muted">Ingreso</span><span id="plvI" class="priv"></span></div>
       <div class="between small"><span class="muted">− Ahorro</span><span id="plvA" class="priv"></span></div>
       <div class="between small"><span class="muted">+ Colchón del fondo</span><span id="plvF"></span></div>
-      <div class="between" style="border-top:1px solid var(--line);padding-top:6px"><b>Presupuesto para gastos</b><b class="mid" id="plvP"></b></div></div>
+      <div class="between" style="border-top:1px solid var(--line);padding-top:6px"><b>Presupuesto para gastos</b><b class="mid" id="plvP"></b></div><div id="plvR"></div></div>
     <div class="err" data-err></div>
     <div class="actions"><button type="submit" class="btn primary">Guardar plan</button></div></form>`;
   document.body.appendChild(box);
@@ -2536,6 +2564,8 @@ function planForm(c, done){
   const calc=()=>{ const i=+inI.value||0, a=+inA.value||0, fo=+inF.value||0, p=i-a+fo+CV0;
     $("#plvI",box).textContent=mx(i); $("#plvA",box).textContent=mx(a); $("#plvF",box).textContent=mx(fo);
     $("#plvP",box).textContent=mx(p); $("#plvP",box).className="mid priv"+(p<0?" neg":"");
+    { const t=catCola(c), q=$("#plvR",box); if(t&&q){ const dA=diasEntre(c.Inicio,c.Fin), dB=diasEntre(t.Inicio,t.Fin), b=p-fo-CV0, pA=Math.round(b*dA/(dA+dB)*100)/100;
+      q.innerHTML=`<div class="between small"><span class="muted">📅 Hasta el 31 dic · ${dA} días</span><b>${mx2(pA+fo+CV0)}</b></div><div class="between small"><span class="muted">🎆 Catorcena 0 · ${sDate(t.Inicio)}–${sDate(t.Fin)} · ${dB} días</span><b>${mx2(b-pA)}</b></div><div class="small muted">El ahorro se queda completo en ${c.Fin.slice(0,4)}; el presupuesto se reparte por días.</div>`; } }
     err.textContent = fo>fondoDisp? "El colchón es mayor a lo que hay en el fondo ("+mx(fondoDisp)+")." : p<0? "El ahorro es mayor que el ingreso: el presupuesto queda negativo." : "";
     return {i,a,fo,p}; };
   [inI,inA,inF].forEach(x=>x.oninput=calc); calc();
@@ -4605,7 +4635,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.24-139";
+const APP_BUILD="2026.12.24-140";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
