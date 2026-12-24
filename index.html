@@ -687,6 +687,10 @@ input[type=date]{min-width:0;max-width:100%}
 .pp-i{display:flex;justify-content:space-between;gap:8px;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:6px 0;font:inherit;font-size:13px;color:inherit;text-align:left;cursor:pointer}
 .pp-i>span:last-child{white-space:nowrap}
 .pp-t{border-top:1px solid var(--line);padding-top:6px;margin-top:2px;font-size:13.5px}
+.cb-box{background:rgb(255 255 255 / .1);border-radius:14px;padding:8px 12px;margin-top:10px;font-size:12.5px}
+.cb-h{font-weight:800;margin-bottom:4px;font-size:12.5px}
+.cb-r{display:flex;justify-content:space-between;gap:8px;padding:2px 0}.cb-r small{opacity:.75}.cb-r b{white-space:nowrap}
+.cb-t{border-top:1px solid rgb(255 255 255 / .25);margin-top:3px;padding-top:4px;font-weight:800}
 .mas-h{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 4px -4px}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}
 #toast .tb{background:none;border:0;color:#9fb0ff;font-weight:800;font-size:14px;padding:2px 4px;cursor:pointer}
@@ -1317,7 +1321,7 @@ function ahorrosAnio(y,lim){
   const gfApp=movY.filter(m=>m.Tipo==="Gasto"&&cubreFondo(m));
   const GF=gfHist.reduce((s,x)=>s+x.Monto,0)+sum(gfApp);
   const ext=movY.filter(m=>m.Tipo==="Ingreso"&&esExtra(m.Fuente)), EX=sum(ext);
-  const apoyos=cs.filter(k=>+k.ApoyoFondo>0).map(k=>({Fecha:k.Inicio, Monto:+k.ApoyoFondo, Descripcion:"Colchón para la catorcena "+(+k.Num), cat:+k.Num}));
+  const apoyos=cs.filter(k=>+k.ApoyoFondo>0).map(k=>({Fecha:colchonFecha(k), Monto:+k.ApoyoFondo, Descripcion:"Colchón para la catorcena "+(+k.Num), cat:+k.Num}));
   const AP=apoyos.reduce((s,x)=>s+x.Monto,0), fondo=PR-GF-AP;
   const GT=sum(movY.filter(m=>m.Tipo==="Gasto"&&m.Cuenta===CAJA_T));
   const geL=movY.filter(m=>m.Tipo==="Gasto"&&m.Cuenta===AHORRO&&!cubreFondo(m)), GE=sum(geL);
@@ -1359,6 +1363,21 @@ function itemHTML(m, conFecha){
   const pend = S.pendSet && S.pendSet.has(m.ID);
   return `<button class="item" data-id="${esc(m.ID)}">${icon(m)}<span class="grow"><div class="t">${esc(String(m.Descripcion||m.Subcategoria||m.Tipo).replace(/INV:/g,""))}</div><div class="s">${fechaTxt}${esc(sub)}${pend?" · por sincronizar":""}</div></span><span class="amt ${cls} ${m.Tipo==="Ingreso"||m.Tipo==="Inversión"?"priv":""}">${m.Tipo==="Gasto"?"−":m.Tipo==="Ingreso"?"+":""}${mx2(m.Monto)}</span></button>`;
 }
+// 🛟 Qué salió del fondo y de otras cuentas en la catorcena: gastos pagados con el fondo / efectivo guardado y lo que cubriste del excedente
+function cubiertoHTML(c,x){
+  const gas=S.movs.filter(m=>m.Tipo==="Gasto"&&m.Fecha>=c.Inicio&&m.Fecha<=c.Fin);
+  const F=[], O=[], nom=d=> d==="AHORRO"? "ahorro de la catorcena" : String(d).replace(/^INV:/,"");
+  if(+c.GastoFondo>0) F.push({t:c.NotaFondo||"Gasto del fondo", s:"gasto con el fondo", m:+c.GastoFondo, f:c.Inicio});
+  gas.filter(cubreFondo).forEach(m=>F.push({t:m.Descripcion||m.Categoria, s:"gasto con el fondo", m:m.Monto, f:m.Fecha}));
+  if(+c.ApoyoFondo>0) F.push({t:"Excedente de presupuesto", s:"fondo", m:+c.ApoyoFondo, f:colchonFecha(c)});
+  gas.filter(m=>m.Cuenta===AHORRO&&!cubreFondo(m)).forEach(m=>O.push({t:m.Descripcion||m.Categoria, s:"gasto con efectivo guardado", m:m.Monto, f:m.Fecha}));
+  cubreL(c).forEach(k=>O.push({t:"Excedente de presupuesto", s:nom(k.de), m:+k.m, f:colchonFecha(c)}));
+  if(!F.length&&!O.length) return "";
+  const ord=a=>a.sort((u,v)=>u.f<v.f?-1:u.f>v.f?1:0), fila=r=>`<div class="cb-r"><span>${esc(r.t)} <small>· ${esc(r.s)}</small></span><b>${mx2(r.m)}</b></div>`, T=a=>a.reduce((y,r)=>y+r.m,0);
+  return `<div class="cb-box priv"><div class="cb-h">🛟 Lo que salió del fondo y de otras cuentas</div>
+    ${F.length? ord(F).map(fila).join("")+`<div class="cb-r cb-t"><span>Total del fondo</span><b>${mx2(T(F))}</b></div>` : ""}
+    ${O.length? ord(O).map(fila).join("")+`<div class="cb-r cb-t"><span>Total de otras cuentas</span><b>${mx2(T(O))}</b></div>` : ""}
+    ${F.length&&O.length? `<div class="cb-r cb-t"><span>Total cubierto</span><b>${mx2(T(F)+T(O))}</b></div>` : ""}</div>`; }
 function colchonItem(c){ return `<button class="item" data-colchon="${esc(c.ID)}"><span class="ic" style="background:#fff4d6">🛟</span><span class="grow"><div class="t">Colchón del fondo → presupuesto</div><div class="s">Catorcena ${+c.Num} · ${sDate(c.Inicio)}–${sDate(c.Fin)} · toca para cambiar o quitar</div></span><span class="amt priv">${mx2(+c.ApoyoFondo)}</span></button>`; }
 function bindColchon(root){ $$("[data-colchon]",root).forEach(b=>b.onclick=()=>colchonSheet(S.d.catorcenas.find(c=>c.ID===b.dataset.colchon))); }
 function colchonSheet(c){ if(!c) return; const af=+c.ApoyoFondo||0;
@@ -1414,7 +1433,8 @@ function cubrirSheet(c){
     const oAF=+c.ApoyoFondo||0, oCV=cubreT(c), nT=Math.round(nCV.reduce((a,k)=>a+k.m,0)*100)/100;
     if((nCV.length||oCV) && String(S.d.gsVersion||"")<"2026.12.22") return $("#cvE",pk).textContent="Para cubrir con ahorro, cuentas o inversiones, pega el Code.gs nuevo y publica una nueva versión. Con el fondo sí funciona ya.";
     const base=(c.PptoGastos!==""&&c.PptoGastos!=null)? +c.PptoGastos : x.P;
-    const o={ID:c.ID, ApoyoFondo:nAF||"", Cubrir:nCV.length? JSON.stringify(nCV) : "", PptoGastos:Math.round((base-oAF-oCV+nAF+nT)*100)/100};
+    const meta=nAF? [{de:"@FONDO", f:(nAF!==oAF? S.hoy : colchonFecha(c))}] : [], todo=nCV.concat(meta);
+    const o={ID:c.ID, ApoyoFondo:nAF||"", Cubrir:todo.length? JSON.stringify(todo) : "", PptoGastos:Math.round((base-oAF-oCV+nAF+nT)*100)/100};
     const b=$("#cvOk",pk); b.disabled=true; b.textContent="Guardando…";
     api("saveCatorcena",o).then(()=>{ Object.assign(c,o); ddClose(); toast("Listo: cubriste "+mx2(nAF+nT)+" de esta catorcena"); render(); })
       .catch(e=>{ b.disabled=false; b.textContent="Guardar"; $("#cvE",pk).textContent="No se guardó: "+(e.message||e); }); };
@@ -1634,9 +1654,9 @@ function rInicio(){
       <div class="ini-main"><div class="ini-ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="${R}" fill="none" stroke="rgb(255 255 255 / .16)" stroke-width="11"/><circle cx="56" cy="56" r="${R}" fill="none" stroke="${col}" stroke-width="11" stroke-linecap="round" class="arc" style="--C:${C}" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-Math.min(1,p))}"/></svg>
           <div class="c"><div><b>${pct}%</b><br><small>gastado</small></div></div></div>
         <div class="ini-q"><div class="l">${x.queda<0?"Te pasaste del presupuesto": pas? (x.queda===0? "🎯 Usaste justo tu presupuesto" : "💰 Te sobró del presupuesto") : "💰 Queda del presupuesto"}</div><div class="big priv" style="${x.queda<0?"color:#ffb4ab":""}">${cts? mx2(x.queda) : mx(x.queda)}</div>
-          <div class="s">Gastado ${cts? mx2(x.Gord) : mx(x.Gord)} de <span class="priv">${cts? mx2(x.P) : mx(x.P)}</span>${x.GF? " (+"+mx(x.GF)+" del fondo)":""}${x.GE? " (+"+mx(x.GE)+" de efectivo guardado)":""}</div></div></div>
+          <div class="s">Gastado ${cts? mx2(x.Gord) : mx(x.Gord)} de <span class="priv">${cts? mx2(x.P) : mx(x.P)}</span></div></div></div>
       ${(()=>{ const np=pas? null : nominaPendiente(c); return np? `<button class="btn" id="iniNom" style="background:#fff;color:#2f3a8f;font-weight:800">💼 Registrar nómina de la catorcena${np.monto? " · "+mx(np.monto):""}</button>`:""; })()}
-      <div class="ini-chips priv">${est}<button class="ini-chip" id="goDet" style="border:0;color:#fff;cursor:pointer">📋 Ver detalle ›</button>${x.AF? `<span class="ini-chip">🛟 Incluye ${mx(x.AF)} del fondo</span>`:""}</div>
+      <div class="ini-chips priv">${est}<button class="ini-chip" id="goDet" style="border:0;color:#fff;cursor:pointer">📋 Ver detalle ›</button></div>${c? cubiertoHTML(c,x) : ""}
       ${x.queda<0? `<button class="btn sm cv-btn" id="cubrir"><span>🧩 Cubrir <span class="priv">${mx2(-x.queda)}</span> con…</span><span class="cv-car">▾</span></button>`
         : (cubreT(c)||x.AF)? `<button class="btn sm cv-btn" id="cubrir"><span>🧩 Cubierto <span class="priv">${mx2(cubreT(c)+x.AF)}</span> · ver o cambiar</span><span class="cv-car">▾</span></button>` : ""}</div>`;
     kpis=`<div class="ini-kp"><button class="ini-k" id="goIng"><span class="ic g">💼</span><span class="l">Ingreso catorcena ›</span><span class="v pos priv">${mx(x.N)}</span></button>
@@ -4053,7 +4073,10 @@ function plzCerrar(p){
 function ahorroPlan(c){ const v = c.AhorroCatorcena!==undefined ? c.AhorroCatorcena : c.MetaAhorro; return v===""||v==null ? null : +v; }
 function ahorroRealCat(c){ const L=S.movs.filter(m=>m.Tipo==="Ingreso"&&m.Fuente===NOMINA&&m.Fecha>=c.Inicio&&m.Fecha<=c.Fin);
   if(!L.some(esParteNom)) return null; return sum(L.filter(esAhorroNom)); }
-function cubreL(c){ try{ const v=JSON.parse(c&&c.Cubrir||"[]"); return Array.isArray(v)? v.filter(x=>x&&x.de&&+x.m>0) : []; }catch(e){ return []; } }
+function cubreRaw(c){ try{ const v=JSON.parse(c&&c.Cubrir||"[]"); return Array.isArray(v)? v : []; }catch(e){ return []; } }
+function cubreL(c){ return cubreRaw(c).filter(x=>x&&x.de&&x.de[0]!=="@"&&+x.m>0); }
+// fecha en que cubriste con el fondo (si no se guardó: hoy o el fin de la catorcena, lo que sea antes)
+function colchonFecha(c){ const k=cubreRaw(c).find(x=>x&&x.de==="@FONDO"); return (k&&k.f) || (c.Fin<S.hoy? c.Fin : S.hoy<c.Inicio? c.Inicio : S.hoy); }
 function cubreA(c){ return Math.round(cubreL(c).filter(x=>x.de==="AHORRO").reduce((a,x)=>a+(+x.m),0)*100)/100; }
 function cubreT(c){ return Math.round(cubreL(c).reduce((a,x)=>a+(+x.m),0)*100)/100; }
 function ahorroCat0(c){ const r=ahorroRealCat(c); return r!=null? r : ahorroPlan(c); }
@@ -4582,7 +4605,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.23-137";
+const APP_BUILD="2026.12.24-139";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
