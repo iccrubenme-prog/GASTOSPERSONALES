@@ -2557,9 +2557,9 @@ $("#tkFile").onchange=async e=>{
 function comprimirFoto(file){
   return new Promise((res,rej)=>{
     const img=new Image(), url=URL.createObjectURL(file);
-    img.onload=()=>{ const s=Math.min(1, 2000/img.width, 4200/img.height); const c=document.createElement("canvas"); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s);
+    img.onload=()=>{ const s=Math.min(1, 1400/img.width, 3600/img.height); const c=document.createElement("canvas"); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s);
       const x=c.getContext("2d"); x.filter="grayscale(1) contrast(1.25)"; x.drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
-      res(c.toDataURL("image/jpeg",0.85).split(",")[1]); };
+      res(c.toDataURL("image/jpeg",0.75).split(",")[1]); };
     img.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error("No pude abrir la foto.")); };
     img.src=url;
   });
@@ -2630,53 +2630,7 @@ function parseTicket(texto){
     }
   }
   if(!total) total=Math.round(items.reduce((s,x)=>s+x.m,0)*100)/100;
-  const mon=monederoTk(L);
-  // Segunda lectura: usa la estructura del ticket (columna TOTAL, cantidades, letra de IVA) y escoge la que cuadra exacto con el TOTAL
-  const r2=c=>Math.round(c*100)/100, suma=a=>r2(a.reduce((x,y)=>x+y.m,0));
-  const alt=total? parseTkTotal(L,total) : null;
-  const okV=items.length&&Math.abs(suma(items)-total)<0.011, okN=alt&&alt.length&&Math.abs(suma(alt)-total)<0.011;
-  const fin= okN&&(!okV||alt.length>=items.length)? alt : okV? items : (alt&&alt.length&&Math.abs(suma(alt)-total)<Math.abs(suma(items)-total)? alt : items);
-  return {tienda, fecha, total, items:fin, mon};
-}
-// Monedero Chedraui impreso en el ticket: saldo anterior, bonificación y saldo disponible
-function monederoTk(L){ const v=re=>{ const l=L.find(x=>re.test(x)); const m=l&&l.match(/(\d{1,3}(?:,\d{3})*[.,]\d{2})\s*$/); return m? numTk(m[1].replace(/,(\d{2})$/,".$1")) : null; };
-  const ant=v(/saldo\s*anterior/i), disp=v(/saldo\s*disponible/i), gan=v(/\bbon(if)?\b|bonifica/i);
-  return (ant!=null||disp!=null||gan!=null)? {ant, gan:gan!=null? gan : (ant!=null&&disp!=null? Math.round((disp-ant)*100)/100 : null), disp} : null; }
-function parseTkTotal(L,total){
-  const AMT=/(\d{1,3}(?:,\d{3})*[.,]\d{2})(?:\s*([A-Z])\b)?(?=\s|$)/g, v=x=>numTk(x.replace(/,(\d{2})$/,".$1"));
-  const HDR=/^(cant\.?|cantidad|art[ií]culo|precio|total|descripci[oó]n|importe|c[oó]digo)(\s+(cant\.?|art[ií]culo|precio|total|descripci[oó]n|importe))*$/i;
-  const FIN=/afiliaci|cambio|tarjeta|\biva\b|vendidos|pesos|d[eé]bito|cr[eé]dito|efectivo|\bvales?\b|forma de pago|su pago|prosa|visa|master/i;
-  let iH=L.findIndex(l=>/precio|art[ií]culo|descripci/i.test(l)&&!/total\s+m/i.test(l));
-  let iT=L.findIndex(l=>/\btotal\b/i.test(l)&&!/sub\s*-?total|art/i.test(l)&&[...l.matchAll(AMT)].some(m=>Math.abs(v(m[1])-total)<0.011));
-  if(iT<0) iT=L.findIndex(l=>/\btotal\b/i.test(l)&&!/sub\s*-?total|art/i.test(l));
-  if(iT<0) return null;
-  let iF=L.findIndex((l,i)=>i>iT&&FIN.test(l)); if(iF<0) iF=L.length;
-  const amts=[], names=[];
-  for(let i=Math.max(0,iH+1); i<iF; i++){ const l=L[i];
-    if(i===iT || (/\btotal\b/i.test(l)&&!/^\s*\d/.test(l)) || NO_ART2.test(l) || /\brfc\b|sucursal|boulevard|residencial|c\.\s?p\.|tel[eé]fono/i.test(l)) continue;
-    const ms=[...l.matchAll(AMT)];
-    ms.forEach(m=>{ const x=v(m[1]); if(x>0 && x<20000 && Math.abs(x-total)>0.004) amts.push({m:x, tag:!!m[2]}); });
-    let txt=l; ms.forEach(m=>{ txt=txt.replace(m[0]," "); }); const q=(txt.match(/^\s*(\d+[.,]\d{3}|\d{1,2})\s+(?=[A-Za-zÁÉÍÓÚÑ])/)||[])[1];
-    const n=limpiarNombre(txt);
-    const nomOk = esNombre(n) || (q && /[A-Za-zÁÉÍÓÚÑ]{2,}/.test(n) && !/\d{1,2}:\d{2}/.test(n));
-    if(nomOk && !esDepto(n) && !HDR.test(n) && !NO_ART.test(n)) names.push({n:n.slice(0,60), q:q? numTk(q.replace(",",".")) : null}); }
-  let N=names; const conQ=names.filter(x=>x.q!=null&&/[.,]\d{3}/.test(String(x.q))||x.q!=null);
-  if(conQ.length>=2 && conQ.length>=names.length/2) N=conQ;   // Chedraui y otros: los artículos traen cantidad; los encabezados de departamento no
-  const n=N.length; if(!n) return null;
-  const sum=a=>Math.round(a.reduce((x,y)=>x+y,0)*100)/100, cand=[];
-  const tg=amts.filter(a=>a.tag).map(a=>a.m), all=amts.map(a=>a.m);
-  if(tg.length===n) cand.push(tg);
-  if(all.length===n) cand.push(all);
-  if(all.length===2*n){ cand.push(all.filter((_,i)=>i%2===1)); cand.push(all.slice(n)); }
-  if(all.length>n) cand.push(all.slice(-n));
-  // por cantidad: kilos × precio = total del renglón; si no hay cantidad, el siguiente importe
-  { const r=[]; let k=0, ok=true; for(const x of N){ if(k>=all.length){ ok=false; break; }
-      if(x.q!=null && x.q!==1 && k+1<all.length && Math.abs(Math.round(x.q*all[k]*100)/100-all[k+1])<0.015){ r.push(all[k+1]); k+=2; }
-      else if(k+1<all.length && Math.abs(all[k]-all[k+1])<0.004 && all.length-k>=2*(n-r.length)){ r.push(all[k+1]); k+=2; }
-      else { r.push(all[k]); k+=1; } }
-    if(ok&&r.length===n) cand.push(r); }
-  const best=cand.find(c=>Math.abs(sum(c)-total)<0.011) || null;
-  return best? N.map((x,i)=>({n:x.n, m:best[i]})) : null;
+  return {tienda, fecha, total, items};
 }
 // Categoría según la tienda: primero tu historial con esa tienda, luego reglas comunes
 function catPorTienda(t){ const n=norm(t||""); if(!n) return "";
@@ -2714,7 +2668,7 @@ function revisarTicket(t){
     if(!$("#fDesc").value || F.ticket.tienda) $("#fDesc").value = F.ticket.tienda ? "Despensa "+F.ticket.tienda : "Despensa con vales";
     if(!$("#fCat").value){ $("#fCat").value=catPorTienda(F.ticket.tienda)||"Súper y despensa"; tipo(F.t,true); }
     if(!$("#fSub").value) $("#fSub").value="Despensa (vales)";
-    if(/chedraui/i.test(F.ticket.tienda||"")){ $("#fChed").checked=true; tipo(F.t,true); if(t.mon&&t.mon.gan>0&&$("#fChedG")&&!$("#fChedG").value) $("#fChedG").value=t.mon.gan; }
+    if(/chedraui/i.test(F.ticket.tienda||"")){ $("#fChed").checked=true; tipo(F.t,true); }
     box.remove(); pintarTicket(); toast("Ticket listo: revisa y guarda");
   };
 }
@@ -4628,7 +4582,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.23-136";
+const APP_BUILD="2026.12.23-137";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
