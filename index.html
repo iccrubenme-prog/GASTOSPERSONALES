@@ -694,6 +694,16 @@ input[type=date]{min-width:0;max-width:100%}
 .cb-h{font-weight:800;margin-bottom:4px;font-size:12.5px}
 .cb-r{display:flex;justify-content:space-between;gap:8px;padding:2px 0}.cb-r small{opacity:.75}.cb-r b{white-space:nowrap}
 .cb-t{border-top:1px solid rgb(255 255 255 / .25);margin-top:3px;padding-top:4px;font-weight:800}
+.pz-g{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.pz-top{display:flex;align-items:center;gap:12px;cursor:pointer}
+.pz-more{display:none;flex-direction:column;gap:8px;margin-top:8px}
+.pz-g.open .pz-more{display:flex}.pz-g.open .pz-top .iv-hint i{display:inline-block;transform:rotate(180deg)}
+.pz-s{background:var(--primary-soft);border-radius:14px;padding:10px 12px}
+.pz-sh{display:flex;justify-content:space-between;gap:8px;cursor:pointer}
+.pz-smore{display:none;margin-top:6px}.pz-s.open .pz-smore{display:block}.pz-s.open .pz-sh .iv-hint i{display:inline-block;transform:rotate(180deg)}
+.pz-more>.plz,.pz-smore>.plz{border:0;margin:0;padding:0}
+.pz-g .iv-tag{white-space:nowrap}.pz-s .btn{background:var(--surface)}.pz-s .btn.primary{background:var(--primary)}
+.pz-s .plz-k>div{background:var(--surface)}
 .mas-h{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 4px -4px}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}
 #toast .tb{background:none;border:0;color:#9fb0ff;font-weight:800;font-size:14px;padding:2px 4px;cursor:pointer}
@@ -3992,8 +4002,8 @@ function plazosCard(){
   const TA=A.reduce((s,p)=>s+p.Monto,0), TE=A.reduce((s,p)=>s+plzNeto(p),0), TG=A.reduce((s,p)=>s+plzDev(p,S.hoy),0);
   const porIns={}; A.forEach(p=>porIns[p.Instrumento]=(porIns[p.Instrumento]||0)+p.Monto);
   const avisoSaldo=Object.entries(porIns).filter(([n,v])=>v>((si[n]||{}).saldo||0)+1).map(([n,v])=>`<div class="small neg" style="margin-top:6px">⚠️ En ${esc(n)} tienes ${mx2(v)} a plazo, pero su saldo en la app es ${mx2((si[n]||{}).saldo||0)}. Registra la aportación o captura su saldo real para que cuadre.</div>`).join("");
-  const fila=p=>{ const d=plzFaltan(p), tr=Math.min(1,Math.max(0,daysBetween(p.FechaInicio,S.hoy)/p.PlazoDias)), gan=plzDev(p,S.hoy), net=plzNeto(p), ret=plzRet(p), cls=d<0?"neg":d<=7?"warn":"muted";
-    return `<div class="plz" data-plz="${esc(p.ID)}"><div class="between"><span style="min-width:0"><b>${esc(p.Instrumento)}</b> <span class="iv-tag">${p.Tasa}% · ${p.PlazoDias} d</span></span><b class="priv">${mx2(p.Monto)}</b></div>
+  const fila=(p,cab=true)=>{ const d=plzFaltan(p), tr=Math.min(1,Math.max(0,daysBetween(p.FechaInicio,S.hoy)/p.PlazoDias)), gan=plzDev(p,S.hoy), net=plzNeto(p), ret=plzRet(p), cls=d<0?"neg":d<=7?"warn":"muted";
+    return `<div class="plz" data-plz="${esc(p.ID)}">${cab? `<div class="between"><span style="min-width:0"><b>${esc(p.Instrumento)}</b> <span class="iv-tag">${p.Tasa}% · ${p.PlazoDias} d</span></span><b class="priv">${mx2(p.Monto)}</b></div>` : ""}
       <div class="iv-track" style="height:6px;margin:6px 0"><i style="width:${Math.max(2,tr*100)}%;${d<=7?"background:"+(d<0?"var(--neg)":"#e0a100"):""}"></i></div>
       <div class="between small"><span class="${cls}" style="font-weight:${d<=7?700:400}">${d<=7?"⏰ ":""}${plzTxtVence(p)}<br><span class="muted" style="font-weight:400">Llevas ${Math.max(0,Math.min(p.PlazoDias,daysBetween(p.FechaInicio,S.hoy)))} de ${p.PlazoDias} días</span></span><span class="pos priv">+${mx2(net)} neto</span></div>
       <div class="between small muted"><span>Desde ${sDate(p.FechaInicio)} ${p.FechaInicio.slice(0,4)} · bruto ${mx2(p.RendEsperado)} − ISR ${mx2(ret)} (${plzISR(p)}%)</span></div>
@@ -4009,12 +4019,31 @@ function plazosCard(){
   return `<div class="card"><div class="between"><h2>⏳ Inversiones a plazo</h2>${A.length?`<span class="small muted">${A.length}</span>`:""}</div>
     ${A.length? `<div class="plz-k priv" style="margin-top:4px"><div><small>Invertido</small><b>${mx2(TA)}</b><span class="small pos">+${mx(TE)} neto</span></div>
         <div><small>Hoy vale</small><b>${mx2(TA+TG)}</b><span class="small pos">+${mx2(TG)} real</span></div>
-        <div><small>Al vencer</small><b>${mx2(TA+TE)}</b><span class="small muted">llevas ${TE? (TG/TE*100).toFixed(1):"0.0"}%</span></div></div>${avisoSaldo}${A.map(fila).join("")}`
+        <div><small>Al vencer</small><b>${mx2(TA+TE)}</b><span class="small muted">llevas ${TE? (TG/TE*100).toFixed(1):"0.0"}%</span></div></div>${avisoSaldo}${plzGrupos(A,fila)}`
       : `<div class="small muted">Registra aquí tus inversiones a plazo fijo para saber cuándo vencen, cuánto esperas ganar y cuánto te dieron en realidad. El dinero sigue contando en el saldo de su inversión.</div>`}
     <button class="btn" id="plzNueva" style="width:100%;margin-top:10px;border:1.5px dashed var(--primary);background:var(--primary-soft);color:var(--primary);font-weight:800">➕ Nueva inversión a plazo</button>
     ${C.length? `<details style="margin-top:10px"><summary class="small" style="cursor:pointer;font-weight:700">📜 Historial: bruto, ISR y real (${C.length})</summary>${C.slice(0,40).map(hist).join("")}</details>`:""}</div>`;
 }
+
+// Plazos agrupados por institución (columna Grupo de INSTRUMENTOS, como en la lista de abajo), con logo y zoom
+function plzGrupos(A,fila){
+  const ini=n=>String(n).replace(/\(.*?\)/g,"").trim().split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase();
+  const gk=p=>{ const i=(S.ins||[]).find(x=>x.Instrumento===p.Instrumento); return String(i&&i.Grupo||"").trim()||p.Instrumento; }, G=new Map();
+  A.forEach(p=>{ const k=gk(p); if(!G.has(k)) G.set(k,[]); G.get(k).push(p); });
+  return [...G.entries()].map(([n,L])=>({n,L,t:L.reduce((a,p)=>a+p.Monto,0)})).sort((a,b)=>b.t-a.t).map(g=>{
+    const n=g.n, multi=g.L.length>1, prox=g.L.slice().sort((a,b)=>a.FechaVence<b.FechaVence?-1:1)[0], d=plzFaltan(prox), urg=g.L.some(p=>plzFaltan(p)<=7);
+    const net=g.L.reduce((a,p)=>a+plzNeto(p),0), gan=g.L.reduce((a,p)=>a+plzDev(p,S.hoy),0);
+    const tag= multi? `${g.L.length} plazos · ${g.L.map(p=>p.Tasa+"%").join(" / ")}` : `${prox.Tasa}% · ${prox.PlazoDias} d`;
+    return `<div class="pz-g${urg?" open":""}"><div class="pz-top" data-pzg><span class="iv-logo ${marcaDom(n)?"mk-on":""}">${marcaBox(n,esc(ini(n)))}</span>
+      <span style="flex:1;min-width:0"><div class="iv-name">${esc(n)}</div><div><span class="iv-tag" style="margin-left:0">${tag}</span> <span class="iv-hint">Ver <i>⌄</i></span></div>
+        <div class="small ${d<0?"neg":d<=7?"warn":"muted"}" style="margin-top:3px">${multi?"Próximo: ":""}${plzTxtVence(prox)}</div></span>
+      <span class="priv" style="text-align:right"><div class="iv-sal">${mx2(g.t)}</div><div class="small pos">+${mx2(gan)} real</div><div class="small muted">+${mx(net)} neto</div></span></div>
+      <div class="pz-more">${multi? g.L.map(p=>{ const dp=plzFaltan(p);
+        return `<div class="pz-s"><div class="pz-sh" data-pzs><span style="min-width:0"><b>${esc(p.Instrumento)}</b> <span class="iv-tag">${p.Tasa}% · ${p.PlazoDias} d</span><div class="small ${dp<0?"neg":dp<=7?"warn":"muted"}">${plzTxtVence(p)}</div></span><span class="priv" style="text-align:right"><b>${mx2(p.Monto)}</b><div class="small pos">+${mx2(plzNeto(p))} neto</div><span class="iv-hint">Detalle <i>⌄</i></span></span></div>
+          <div class="pz-smore">${fila(p,false)}</div></div>`; }).join("") : fila(prox,false)}</div></div>`; }).join(""); }
 function bindPlazos(el){
+  $$("[data-pzg]",el).forEach(b=>b.onclick=()=>b.closest(".pz-g").classList.toggle("open"));
+  $$("[data-pzs]",el).forEach(b=>b.onclick=()=>b.closest(".pz-s").classList.toggle("open"));
   const n=$("#plzNueva",el); if(n) n.onclick=()=>plzForm(null);
   $$("[data-plzed]",el).forEach(b=>b.onclick=e=>{ e.stopPropagation(); plzForm(plzList().find(p=>p.ID===b.dataset.plzed)); });
   $$("[data-plzcerrar]",el).forEach(b=>b.onclick=e=>{ e.stopPropagation(); plzCerrar(plzList().find(p=>p.ID===b.dataset.plzcerrar)); });
@@ -4651,7 +4680,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.24-144";
+const APP_BUILD="2026.12.24-145";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
