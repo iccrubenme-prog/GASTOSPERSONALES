@@ -706,6 +706,7 @@ input[type=date]{min-width:0;max-width:100%}
 .pz-s .plz-k>div{background:var(--surface)}
 .pg-des{margin-top:6px;padding:8px 10px;border-radius:12px;background:var(--surface);display:flex;flex-direction:column;gap:3px}
 .pp-box{margin-top:8px;padding:8px 10px;border-radius:12px;background:var(--surface);display:flex;flex-direction:column;gap:3px}
+.ac-l{max-height:300px;overflow:auto}
 .mas-h{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 4px -4px}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}
 #toast .tb{background:none;border:0;color:#9fb0ff;font-weight:800;font-size:14px;padding:2px 4px;cursor:pointer}
@@ -4678,6 +4679,39 @@ function renderCuadre(el){
   });
 }
 
+
+/* ===== 🪄 Asignar cuenta a gastos sin cuenta, según cómo pagaste en los últimos 3 meses ===== */
+function sugerirCuentas(){
+  const desde=addMonth(S.hoy.slice(0,7),-3)+"-01", base=S.movs.filter(m=>m.Tipo==="Gasto"&&m.Fecha>=desde&&m.Cuenta&&S.cta[m.Cuenta]&&!pagoVales(m));
+  const cont=key=>{ const o={}; base.forEach(m=>{ const k=key(m); if(!k) return; (o[k]=o[k]||{}); o[k][m.Cuenta]=(o[k][m.Cuenta]||0)+1; }); return o; };
+  const top=x=>x? Object.entries(x).sort((a,b)=>b[1]-a[1])[0] : null;
+  const porD=cont(m=>norm(m.Descripcion)), porS=cont(m=>m.Categoria&&m.Subcategoria? m.Categoria+"|"+m.Subcategoria : ""), porC=cont(m=>m.Categoria), tot=top(cont(()=>"*")["*"]);
+  const sin=S.movs.filter(m=>m.Tipo==="Gasto"&&(!m.Cuenta||!S.cta[m.Cuenta]));
+  return sin.map(m=>{ let r=null, por="";
+    if((r=top(porD[norm(m.Descripcion)]))) por="mismo concepto";
+    else if((r=top(porS[m.Categoria+"|"+m.Subcategoria]))) por="misma subcategoría";
+    else if((r=top(porC[m.Categoria]))) por="misma categoría";
+    else if((r=tot)) por="la cuenta que más usas";
+    const c=r&&S.cta[r[0]], mueve=!!(c&&!(c.FechaSaldo&&m.Fecha<=c.FechaSaldo));
+    return {m, cta:r&&r[0], por, mueve}; }).filter(x=>x.cta); }
+function asignarCuentasSheet(){
+  const L=sugerirCuentas();
+  if(!L.length) return toast("No encontré gastos sin cuenta que se puedan asignar (o no hay gastos con cuenta en los últimos 3 meses).");
+  const nM=L.filter(x=>x.mueve).length, res={}; L.forEach(x=>res[x.cta]=(res[x.cta]||0)+1);
+  ddSheet("🪄 Asignar cuenta automáticamente", false, ()=>`<div class="small muted">Encontré <b>${L.length}</b> gastos sin cuenta. Les pongo la cuenta con la que más pagaste algo parecido en los últimos 3 meses: primero por concepto, luego por subcategoría, luego por categoría.</div>
+    <div class="card" style="margin:8px 0;padding:10px 12px">${Object.entries(res).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`<div class="between small"><span>${esc(c)}</span><b>${n}</b></div>`).join("")}</div>
+    ${nM? `<label class="chk" style="margin:6px 0"><input type="checkbox" id="acMueve"><span><b>Incluir ${nM} que cambian saldos</b><br><span class="small muted">Son de después de la fecha de saldo de esa cuenta: al ponerles cuenta, se descuentan de ella (efectivo, débito o deuda de tarjeta). Déjalo sin marcar si tus saldos ya cuadran.</span></span></label>` : `<div class="small pos">✓ Ninguno cambia tus saldos de hoy: son de antes de la fecha de saldo de cada cuenta.</div>`}
+    <details style="margin:6px 0"><summary class="small" style="cursor:pointer;font-weight:700;color:var(--primary)">Ver la lista (${L.length})</summary><div class="ac-l">${L.slice(0,300).map(x=>`<div class="between small" style="padding:3px 0;border-bottom:1px solid var(--line)"><span>${sDate(x.m.Fecha)} ${x.m.Fecha.slice(2,4)} · ${esc(x.m.Descripcion||x.m.Categoria)} <span class="muted">→ ${esc(x.cta)} · ${x.por}${x.mueve?" · ⚠️ saldo":""}</span></span><b>${mx2(x.m.Monto)}</b></div>`).join("")}${L.length>300? `<div class="small muted">… y ${L.length-300} más</div>`:""}</div></details>
+    <div class="small neg" id="acE"></div>
+    <button type="button" class="btn primary" id="acOk" style="width:100%;margin-top:6px">Asignar cuentas</button>`, ()=>{}, null);
+  const pk=$("#pk");
+  $("#acOk",pk).onclick=()=>{ const inc=$("#acMueve",pk)&&$("#acMueve",pk).checked, sel=L.filter(x=>!x.mueve||inc);
+    if(!sel.length) return $("#acE",pk).textContent="No hay gastos para asignar con esa opción.";
+    if(String(S.d.gsVersion||"")<"2026.12.26") return $("#acE",pk).textContent="Para asignar muchos de una vez, pega el Code.gs nuevo y publica una nueva versión.";
+    const b=$("#acOk",pk); b.disabled=true; b.textContent="Asignando "+sel.length+"…";
+    api("asignarCuentas", sel.map(x=>({id:x.m.ID, cuenta:x.cta}))).then(r=>{ sel.forEach(x=>{ x.m.Cuenta=x.cta; }); ddClose(); toast("Listo: "+((r&&r.n)||sel.length)+" gastos con cuenta asignada"); render(); })
+      .catch(e=>{ b.disabled=false; b.textContent="Asignar cuentas"; $("#acE",pk).textContent="No se pudo: "+(e.message||e); }); };
+}
 /* ---------- Revisión de datos ---------- */
 function renderRevision(el){
   const y1=addMonth(S.hoy.slice(0,7),-12)+"-01", R=S.movs.filter(m=>m.Fecha>=y1);
@@ -4692,13 +4726,14 @@ function renderRevision(el){
   const total=sinCat.length+sinCta.length+dup.length+cero.length+pagos.length+ingSin.length+vie.length;
   el.innerHTML=`<div class="card hero"><div class="small muted">🩺 Revisión de los últimos 12 meses</div><div class="big">${total? total+" por revisar" : "Todo en orden ✓"}</div><div class="small muted">Toca un movimiento para corregirlo.</div></div>
     ${sec("🏷️","Gastos sin categoría",sinCat,"No se suman bien en Análisis ni en el presupuesto.")}
-    ${sec("💳","Gastos sin cuenta",sinCta,"No se sabe con qué se pagaron, así que no descuentan de ninguna cuenta ni tarjeta. Ábrelos y elige con qué pagaste.")}
+    ${(()=>{ const nT=S.movs.filter(m=>m.Tipo==="Gasto"&&(!m.Cuenta||!S.cta[m.Cuenta])).length; return nT? `<button class="btn primary" id="acBtn" style="width:100%">🪄 Asignar cuenta a ${nT} gastos sin cuenta (según tus últimos 3 meses)</button>` : ""; })()}
+    ${sec("💳","Gastos sin cuenta",sinCta,"No se sabe con qué se pagaron, así que no descuentan de ninguna cuenta ni tarjeta. Ábrelos y elige con qué pagaste, o usa 🪄 para asignarlos todos.")}
     ${sec("👯","Posibles duplicados",dup,"Mismo día, mismo monto y mismo concepto. Si alguno sobra, ábrelo y elimínalo.")}
     ${sec("🔢","Movimientos en $0",cero,"Probablemente les falta el monto.")}
     ${sec("💳","Pagos de tarjeta incompletos",pagos,"Les falta la cuenta de origen o la tarjeta.")}
     ${sec("💼","Ingresos sin destino",ingSin,"No se sabe a qué cuenta o inversión entraron.")}
     <div class="card"><div class="between"><h2>🏦 Saldos reales viejos</h2><span class="${vie.length?"neg":"pos"}" style="font-weight:800">${vie.length||"✓"}</span></div>${vie.length? vie.map(r=>`<div class="between small"><span>${esc(r.i.Instrumento)}</span><span class="muted">${r.foto? "último "+sDate(r.foto.Fecha)+" "+r.foto.Fecha.slice(0,4) : "nunca capturado"}</span></div>`).join("")+`<button class="btn sm" data-goto="cuadre" style="align-self:flex-start">⚖️ Ir al cuadre guiado</button>` : '<div class="small muted">Todo bien.</div>'}</div>`;
-  bindItems(el); $$("[data-goto]",el).forEach(x=>x.onclick=()=>openSub(x.dataset.goto));
+  bindItems(el); $$("[data-goto]",el).forEach(x=>x.onclick=()=>openSub(x.dataset.goto)); { const ab=$("#acBtn",el); if(ab) ab.onclick=asignarCuentasSheet; }
 }
 
 /* ---------- Resumen de la catorcena (compartir / PDF) ---------- */
@@ -4751,7 +4786,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.26-150";
+const APP_BUILD="2026.12.26-151";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
