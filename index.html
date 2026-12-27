@@ -4317,6 +4317,7 @@ function submit(again){
   else if(t==="Inversión"){ o.MovInversion=v("#fInvM"); o.Instrumento=v("#fIns"); if(!o.Instrumento) return e.textContent="Elige el instrumento."; if(o.MovInversion!=="Rendimiento"){ o.Cuenta=v("#fCta"); if(!o.Cuenta) return e.textContent="Elige la cuenta."; } if(!o.Descripcion) o.Descripcion=o.MovInversion+" "+o.Instrumento; }
   if(F.edit){ ["Origen","ConceptoExcel","Registrado","Usuario"].forEach(k=>{ if(F.edit[k]!==undefined) o[k]=F.edit[k]; }); }
   if(t==="Gasto" && F.ticket && S.cta[o.Cuenta]?.Tipo==="Vales"){ o.Ticket=F.ticket; guardarTicketLocal(o); }
+  { const f=faltaCuenta(o); if(f) return e.textContent=f; }
   if(!F.edit && t==="Gasto" && !F.dupOk){ const dupl=S.movs.find(m=>m.Tipo==="Gasto"&&m.Fecha===o.Fecha&&Math.abs(m.Monto-o.Monto)<0.005&&norm(m.Descripcion)===norm(o.Descripcion)); if(dupl){ F.dupOk=true; return e.textContent="⚠️ Ya tienes este mismo gasto hoy ("+(o.Descripcion||"")+" "+mx2(o.Monto)+"). Si es otro, toca Guardar otra vez."; } }
   F.dupOk=false;
   // compras a meses: se refleja al momento en "Compras a meses" (la hoja MSI se sincroniza sola al guardar)
@@ -4423,7 +4424,15 @@ function deshacerMovs(ids){
   p=p.filter(x=>!(x.op==="save"&&set.has(x.o.ID))); ids.forEach(id=>{ if(!enCola.has(id)) p.push({op:"del",id}); });
   setPend(p); S.movs=S.movs.filter(m=>!set.has(m.ID)); sortMovs(); flush(); render(); toast("Listo, se deshizo.");
 }
-function guardarMovRapido(o){ const i=S.movs.findIndex(m=>m.ID===o.ID); if(i>=0) S.movs[i]=o; else S.movs.push(o); sortMovs(); const p=pend().filter(x=>!(x.op==="save"&&x.o.ID===o.ID)); p.push({op:"save",o}); setPend(p); flush(); }
+// Candado: cada movimiento debe decir con qué se pagó / a dónde llegó
+function faltaCuenta(o){ const t=o.Tipo, ex=n=>!!(n&&(S.cta[n]||String(n).startsWith(INV_PRE)));
+  if(t==="Gasto") return !o.Cuenta? "Indica con qué se pagó." : !ex(o.Cuenta)? "La cuenta «"+o.Cuenta+"» ya no existe; elige otra." : "";
+  if(t==="Ingreso") return !(o.CuentaDestino||o.Instrumento)? "¿A qué cuenta entró?" : "";
+  if(t==="Pago tarjeta") return !o.CuentaDestino? "Elige la tarjeta que pagas." : (!o.Cuenta&&!o.Instrumento&&!esCashback(o))? "Elige con qué pagaste la tarjeta." : "";
+  if(t==="Transferencia") return !(o.Cuenta||o.Instrumento)||!(o.CuentaDestino||o.Instrumento)? "Elige origen y destino." : "";
+  if(t==="Inversión") return !o.Instrumento? "Elige la inversión." : (o.MovInversion!=="Rendimiento"&&!o.Cuenta)? "Elige la cuenta." : "";
+  return ""; }
+function guardarMovRapido(o){ { const f=!S.movs.some(m=>m.ID===o.ID) && faltaCuenta(o); if(f){ toast("No se guardó: "+f); return false; } } const i=S.movs.findIndex(m=>m.ID===o.ID); if(i>=0) S.movs[i]=o; else S.movs.push(o); sortMovs(); const p=pend().filter(x=>!(x.op==="save"&&x.o.ID===o.ID)); p.push({op:"save",o}); setPend(p); flush(); }
 // ===== Pago del estado de cuenta según fecha de corte =====
 // saldo de una cuenta hasta una fecha (incluida)
 function saldoCuentaAl(n,fecha){ const c=S.cta[n]; if(!c) return 0; if(c.FechaSaldo&&c.FechaSaldo>fecha) return null;
@@ -4673,15 +4682,17 @@ function renderCuadre(el){
 function renderRevision(el){
   const y1=addMonth(S.hoy.slice(0,7),-12)+"-01", R=S.movs.filter(m=>m.Fecha>=y1);
   const sinCat=R.filter(m=>m.Tipo==="Gasto"&&!m.Categoria);
+  const sinCta=R.filter(m=>m.Tipo==="Gasto"&&(!m.Cuenta||!S.cta[m.Cuenta]));
   const vistos={}, dup=[]; R.filter(m=>m.Tipo==="Gasto").forEach(m=>{ const k=m.Fecha+"|"+m.Monto+"|"+norm(m.Descripcion); if(vistos[k]){ if(!dup.includes(vistos[k])) dup.push(vistos[k]); dup.push(m); } else vistos[k]=m; });
   const cero=R.filter(m=>!(+m.Monto>0));
   const pagos=R.filter(m=>m.Tipo==="Pago tarjeta"&&((!m.Cuenta&&!m.Instrumento)||!m.CuentaDestino));
   const ingSin=R.filter(m=>m.Tipo==="Ingreso"&&!m.CuentaDestino&&!m.Instrumento);
   const vie=Object.values(saldosInversion()).filter(r=>r.saldo>=1&&r.i.Tipo!=="Efectivo"&&(!r.foto||daysBetween(r.foto.Fecha,S.hoy)>30));
   const sec=(ic,t,L,nota)=>`<div class="card"><div class="between"><h2>${ic} ${t}</h2><span class="${L.length?"neg":"pos"}" style="font-weight:800">${L.length? L.length : "✓"}</span></div>${L.length? `<div class="small muted">${nota}</div><div class="list">${L.slice(0,15).map(m=>itemHTML(m,true)).join("")}</div>${L.length>15? `<div class="small muted">y ${L.length-15} más…</div>`:""}` : '<div class="small muted">Todo bien.</div>'}</div>`;
-  const total=sinCat.length+dup.length+cero.length+pagos.length+ingSin.length+vie.length;
+  const total=sinCat.length+sinCta.length+dup.length+cero.length+pagos.length+ingSin.length+vie.length;
   el.innerHTML=`<div class="card hero"><div class="small muted">🩺 Revisión de los últimos 12 meses</div><div class="big">${total? total+" por revisar" : "Todo en orden ✓"}</div><div class="small muted">Toca un movimiento para corregirlo.</div></div>
     ${sec("🏷️","Gastos sin categoría",sinCat,"No se suman bien en Análisis ni en el presupuesto.")}
+    ${sec("💳","Gastos sin cuenta",sinCta,"No se sabe con qué se pagaron, así que no descuentan de ninguna cuenta ni tarjeta. Ábrelos y elige con qué pagaste.")}
     ${sec("👯","Posibles duplicados",dup,"Mismo día, mismo monto y mismo concepto. Si alguno sobra, ábrelo y elimínalo.")}
     ${sec("🔢","Movimientos en $0",cero,"Probablemente les falta el monto.")}
     ${sec("💳","Pagos de tarjeta incompletos",pagos,"Les falta la cuenta de origen o la tarjeta.")}
@@ -4740,7 +4751,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.26-149";
+const APP_BUILD="2026.12.26-150";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
