@@ -4705,12 +4705,18 @@ function asignarCuentasSheet(){
     <div class="small neg" id="acE"></div>
     <button type="button" class="btn primary" id="acOk" style="width:100%;margin-top:6px">Asignar cuentas</button>`, ()=>{}, null);
   const pk=$("#pk");
-  $("#acOk",pk).onclick=()=>{ const inc=$("#acMueve",pk)&&$("#acMueve",pk).checked, sel=L.filter(x=>!x.mueve||inc);
+  $("#acOk",pk).onclick=()=>{ const inc=$("#acMueve",pk)&&$("#acMueve",pk).checked, sel=L.filter(x=>(!x.mueve||inc)&&(!x.m.Cuenta||!S.cta[x.m.Cuenta]));
     if(!sel.length) return $("#acE",pk).textContent="No hay gastos para asignar con esa opción.";
     if(String(S.d.gsVersion||"")<"2026.12.26") return $("#acE",pk).textContent="Para asignar muchos de una vez, pega el Code.gs nuevo y publica una nueva versión.";
-    const b=$("#acOk",pk); b.disabled=true; b.textContent="Asignando "+sel.length+"…";
-    api("asignarCuentas", sel.map(x=>({id:x.m.ID, cuenta:x.cta}))).then(r=>{ sel.forEach(x=>{ x.m.Cuenta=x.cta; }); ddClose(); toast("Listo: "+((r&&r.n)||sel.length)+" gastos con cuenta asignada"); render(); })
-      .catch(e=>{ b.disabled=false; b.textContent="Asignar cuentas"; $("#acE",pk).textContent="No se pudo: "+(e.message||e); }); };
+    const b=$("#acOk",pk); b.disabled=true;
+    // en tandas: cada envío va en la dirección (GET) y no puede ser muy largo
+    (async()=>{ const T=40; let hechos=0;
+      try{ for(let i=0;i<sel.length;i+=T){ const lote=sel.slice(i,i+T);
+          b.textContent="Asignando… "+Math.min(sel.length,i+T)+" de "+sel.length;
+          await apiRaw("asignarCuentas", lote.map(x=>({id:x.m.ID, cuenta:x.cta})));
+          lote.forEach(x=>{ x.m.Cuenta=x.cta; }); hechos+=lote.length; }
+        ddClose(); toast("Listo: "+hechos+" gastos con cuenta asignada"); render(); }
+      catch(e){ b.disabled=false; b.textContent="Continuar ("+(sel.length-hechos)+" pendientes)"; $("#acE",pk).textContent="Se asignaron "+hechos+". Se detuvo: "+(e.message||e)+". Toca para seguir con los que faltan."; render(); } })(); };
 }
 /* ---------- Revisión de datos ---------- */
 function renderRevision(el){
@@ -4786,7 +4792,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.26-151";
+const APP_BUILD="2026.12.26-152";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
