@@ -2260,7 +2260,7 @@ function renderSub(){
       <div class="ig-f" style="margin:0">${["Todas",...grupos.filter(g=>act.some(c=>g[1].includes(c.Tipo))).map(g=>g[0])].map(g=>{ const G=grupos.find(x=>x[0]===g); return `<button class="chip ${F2.tipo===g?"on":""}" data-ct="${esc(g)}">${G? G[2] : "✨ Todas"}</button>`; }).join("")}</div></div>
       <div class="card"><h2>Resumen hoy</h2>
         <div class="acc-k"><div><small>Debes en tarjetas</small><b class="${deudaT>0?"neg":""}">${mx2(deudaT)}</b></div><div><small>Crédito disponible</small><b>${limT? mx2(Math.max(0,limT-deudaT)) : "—"}</b></div>
-          <div class="priv"><small>Para gastar</small><b>${mx2(PGc.LIQg)}</b>${libreHoy!=null? `<div class="small muted">Libre ${mx2(libreHoy)}${apartT>0? " · para tarjetas "+mx2(apartT):""}</div>`:""}</div><div class="priv"><small>Vales</small><b>${mx2(valesSaldo())}</b></div></div>
+          <div class="priv"><small>Para gastar</small><b>${mx2(PGc.LIQg)}</b>${libreHoy!=null? `<div class="small muted">Libre ${mx2(libreHoy)}${PGc.porPagar>0? " · por pagar de tarjeta "+mx2(PGc.porPagar):""}</div>`:""}</div><div class="priv"><small>Vales</small><b>${mx2(valesSaldo())}</b></div></div>
         <div class="small muted">Saldos desde lo que capturaste en la hoja CUENTAS${fs? " ("+sDate(fs)+" "+fs.slice(0,4)+")":""} más lo registrado después. Gastos: ${esc(pl)}.</div></div>`
       + grupos.filter(g=>F2.tipo==="Todas"||F2.tipo===g[0]).map(([tt,tipos])=>{ const cs=act.filter(c=>tipos.includes(c.Tipo)); if(!cs.length) return "";
       return `<div class="card"><h2>${tt}</h2>${cs.map(c=>{ const n=c.Cuenta, t=c.Tipo, cr=t==="Crédito"||t==="Departamental", [c1,c2]=cpCol(n,i++);
@@ -2274,10 +2274,7 @@ function renderSub(){
                   return `<div class="between small"><span class="muted">📒 Según tus movimientos</span><b>${mx2(PGc.DH.EF)}</b></div>
                   <div class="between small"><span class="muted">${d>0? "➕ Tu arqueo tiene de más" : "➖ A tu arqueo le falta"} <span style="font-size:11px">(efectivo sin registrar)</span></span><b class="${d>0?"pos":"neg"}">${d>0?"+":"−"}${mx2(Math.abs(d))}</b></div>
                   <button type="button" class="btn sm" style="margin-top:4px" onclick="openSub('dinero')">🔎 Revisar diferencia</button>`; })() : ""}
-                <div class="small muted" style="margin:6px 0 2px;border-top:1px dashed var(--line);padding-top:6px">Tu dinero para gastar (efectivo + débito + presupuesto guardado) es <b>${mx2(PGc.LIQg)}</b> y se reparte así:</div>
-                ${paraGastarFilas(PGc)}
-                ${presPorPagoHTML(PGc)}
-                <details class="pg-det" style="margin-top:6px"><summary class="small" style="cursor:pointer;font-weight:700;color:var(--primary)">🔎 Ver de dónde sale</summary>${paraGastarDesglose(PGc)}</details></div>`
+                <details class="pg-det" style="margin-top:6px"><summary class="small" style="cursor:pointer;font-weight:700;color:var(--primary)">🔎 Ver de dónde sale</summary>${paraGastarDesglose(PGc)}<button type="button" class="btn sm" style="margin-top:6px" onclick="openSub('dinero')">🗺️ Ver cómo se reparte en ¿Dónde está mi dinero?</button></details></div>`
           : `<div class="priv"><small>${t==="Fondo"?"Disponible en el fondo":"Saldo hoy"}</small><b class="${s0<0?"neg":""}">${mx2(s0)}</b></div><div><small>Gastado ${esc(pl.toLowerCase())}</small><b>${mx(gp)}</b></div>`;
         const util = cr&&lim? `<div class="track"><div class="fill ${deuda>lim*.85?"over":deuda>lim*.6?"warn":""}" style="width:${Math.min(100,deuda/lim*100)}%"></div></div>`:"";
         const tpc= cr? cicloTC(c) : null;
@@ -4555,7 +4552,10 @@ function paraGastar(){
   med.otro=r2(ord.reduce((a,m)=>a+m.Monto,0)-med.ef-med.tc);
   const tcL={}; ord.filter(m=>esTC(m.Cuenta)).forEach(m=>tcL[m.Cuenta]=(tcL[m.Cuenta]||0)+m.Monto); med.tcL=Object.entries(tcL).sort((a,b)=>b[1]-a[1]);
   const R=repartoCierre(c), para0=R? r2(Math.min(resto-apart,Math.max(0,R.pB))) : 0, sobr=r2(Math.max(0,resto-apart-para0));
-  return {DH, c, PI, PIt, LIQg, libre, apart, para0, sobr, TC, PG, tc, pend, med, cola:R&&R.t}; }
+  const porPagar=r2(Math.max(0,TC-PG)), falta=r2(Math.max(0,porPagar-apart));
+  return {DH, c, PI, PIt, LIQg, libre, apart, porPagar, falta, para0, sobr, TC, PG, tc, pend, med, cola:R&&R.t}; }
+// 💳 lo que debes de la catorcena con tarjeta: completo, y cuánto alcanza a cubrir tu dinero para gastar
+function porPagarSub(G){ return G.falta>=0.005? `Con tu dinero para gastar cubres ${mx2(G.apart)} · faltan ${mx2(G.falta)}, que tendrías que tomar de tu ahorro o inversiones` : "Ya lo tienes cubierto con tu dinero para gastar"; }
 // 🧾 Presupuesto de la catorcena por forma de pago: un solo presupuesto, gastado en efectivo, con tarjeta y con otras cuentas
 function presPorPagoHTML(G){ const M=G&&G.med; if(!M) return "";
   const L=(t,v,cls,sub)=>`<div class="between small"><span class="muted">${t}${sub? `<div style="font-size:11.5px">${sub}</div>`:""}</span><b class="${cls||""}">${mx2(v)}</b></div>`, pct=v=>M.P>0? " · "+Math.round(v/M.P*100)+"%" : "";
@@ -4606,10 +4606,10 @@ function renderDinero(el){
       ${ua? row("💵","Efectivo","Lo que contaste en tu arqueo del "+sDate(ua.Fecha)+(arqHora(ua.Hora)? " "+arqHora(ua.Hora):"")+(Math.abs(EFr-(+ua.Contado||0))>=0.005? ", "+(EFr-ua.Contado>0?"+":"−")+mx2(Math.abs(EFr-ua.Contado))+" registrado después":""),EFr)
         + (Math.abs(EF-EFr)>=0.005? `<div class="small muted" style="margin:-2px 0 6px 44px">Según tus movimientos la app calcula ${mx2(EF)} (${EF>EFr?"faltan":"sobran"} ${mx2(Math.abs(EF-EFr))}: gastos o ingresos en efectivo sin registrar). <button class="btn sm" id="dnEfDe" style="margin-top:4px">🔎 ¿De dónde sale ${mx2(EF)}?</button> <button class="btn sm" id="dnArq" style="margin-top:4px">✅ Ajustar Efectivo a mi arqueo</button></div>`:"")
         : ef.map(k=>row("💵",esc(k.Cuenta),"Calculado con tus movimientos · haz un arqueo para usar lo que realmente tienes",b[k.Cuenta]||0)).join("")}
-      <div class="small muted" style="margin:2px 0 4px">Efectivo${DEB? " + débito":""} + presupuesto guardado = <b>${mx2(PGd.LIQg)}</b>, y se reparte así:</div>
-      ${PIi.map(r=>row("📈","Presupuesto guardado en "+esc(r.ins),"De tu nómina; ya cuenta en Inversiones. Baja al pagar la tarjeta desde ahí",r.v)).join("")}
       ${c? presPorPagoHTML(PGd) : ""}
-      ${c? `<div class="dn-sub">${row("✅","Libre para gastar","Lo que queda de tu presupuesto",libre,libre<0?"neg":"pos")}${apart>0? row("💳","Apartado para pagar tarjetas","Lo que gastaste con tarjeta en la catorcena y aún no pagas",apart):""}${para0>0? row("🎆","Para la catorcena 0","Tu parte del presupuesto de enero",para0):""}${sobr>=1? row("💰","Sobrante en efectivo","Ya no se necesita para pagar tarjetas",sobr,"pos")+`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 6px 44px"><button class="btn sm" id="dnSobr">📈 Pasar a inversión</button><button class="btn sm" id="dnSobr0">✅ Cuadrar en $0</button></div><div class="small muted" style="margin:0 0 6px 44px">Si ese dinero ya no existe en tu efectivo, cuádralo: el saldo de Efectivo queda en lo libre + lo apartado para tarjetas. No crea gastos ni toca tu presupuesto.</div>`:""}</div>`:""}
+      <div class="small muted" style="margin:10px 0 4px">Efectivo${DEB? " + débito":""} + presupuesto guardado = <b>${mx2(PGd.LIQg)}</b>, y se reparte así:</div>
+      ${PIi.map(r=>row("📈","Presupuesto guardado en "+esc(r.ins),"De tu nómina; ya cuenta en Inversiones. Baja al pagar la tarjeta desde ahí",r.v)).join("")}
+      ${c? `<div class="dn-sub">${row("✅","Libre para gastar","Lo que queda de tu presupuesto",libre,libre<0?"neg":"pos")}${PGd.porPagar>0? row("💳","Por pagar de tarjeta","Lo que gastaste con tarjeta en la catorcena y aún no pagas. "+porPagarSub(PGd),PGd.porPagar,PGd.falta>=0.005?"warn":""):""}${para0>0? row("🎆","Para la catorcena 0","Tu parte del presupuesto de enero",para0):""}${sobr>=1? row("💰","Sobrante en efectivo","Ya no se necesita para pagar tarjetas",sobr,"pos")+`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 6px 44px"><button class="btn sm" id="dnSobr">📈 Pasar a inversión</button><button class="btn sm" id="dnSobr0">✅ Cuadrar en $0</button></div><div class="small muted" style="margin:0 0 6px 44px">Si ese dinero ya no existe en tu efectivo, cuádralo: el saldo de Efectivo queda en lo libre + lo apartado para tarjetas. No crea gastos ni toca tu presupuesto.</div>`:""}</div>`:""}
       ${deb.map(k=>row("🏦",esc(k.Cuenta),"Débito",b[k.Cuenta]||0)).join("")}</div>
     <div class="card priv"><div class="between"><h2>📈 Inversiones y ahorro</h2><b>${mx2(INV)}</b></div>
       ${Object.entries(G).sort((a,b)=>b[1].t-a[1].t).map(([k,g])=>row(g.L[0].i.Tipo==="Efectivo"?"💵":"📈",esc(k),g.L.length>1? g.L.map(r=>esc(r.i.Instrumento)+" "+mx(r.saldo)).join(" · ") : esc(g.L[0].i.Tipo)+(+g.L[0].i.TasaAnual? " · "+g.L[0].i.TasaAnual+"%":""),g.t)).join("")}
@@ -4740,7 +4740,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.26-148";
+const APP_BUILD="2026.12.26-149";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
