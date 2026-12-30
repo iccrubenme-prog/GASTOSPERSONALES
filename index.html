@@ -2398,7 +2398,7 @@ function renderSub(){
         <div class="small muted">Saldo = depósitos − gastos pagados con vales. No se mezcla con tus gastos.</div></div>
       <div class="vl-acts"><button class="a1" id="vDep"><span>⬆️</span>Registrar depósito</button><button class="a2" id="vGas"><span>🛒</span>Gasto con vales</button></div>
       <button class="btn" id="vDet" style="font-weight:800">📋 Ver desglose ›</button>
-      ${(()=>{ const pr=monPromo(); return `<div class="card mon-mini priv" role="button" tabindex="0" data-goto="monedero"><span class="mon-ic">🟢</span><span class="grow"><span class="small muted">Monedero Chedraui</span><b>${mx2(monSaldo())}</b><span class="small ${pr.on?"pos":"muted"}">${pr.on? "Promo activa hasta el ${sDate(pr.fin)} · $10 por cada $200 con vales":"Próxima promo: "+sDate(pr.ini)}</span></span><span class="arrow" style="font-size:22px">›</span></div>`; })()}
+      ${(()=>{ const pr=monPromo(); return `<div class="card mon-mini priv" role="button" tabindex="0" data-goto="monedero"><span class="mon-ic">🟢</span><span class="grow"><span class="small muted">Monedero Chedraui</span><b>${mx2(monSaldo())}</b><span class="small ${pr.on?"pos":"muted"}">${pr.on? "Promo activa hasta el "+sDate(pr.fin)+" · $10 por cada $200 con vales":"Próxima promo: "+sDate(pr.ini)}</span></span><span class="arrow" style="font-size:22px">›</span></div>`; })()}
       <div class="card priv"><h2>📅 Últimos 12 meses <span class="small muted">(pesos)</span></h2><div class="tbl"><table class="vl-tbl"><thead><tr><th>Mes</th><th>Depósito</th><th>Gasto</th><th>Dif.</th><th>Saldo</th></tr></thead><tbody>
         ${filas.map(x=>`<tr class="${x.ym===ymH?"act":""}"><td>${MES[+x.ym.slice(5)-1]}<small>${x.ym.slice(2,4)}</small></td><td class="pos">${nmx(x.d)}</td><td class="neg">${nmx(x.g)}</td><td><span class="pill ${x.dif<0?"neg":"pos"}">${x.dif>0?"+":""}${nmx(x.dif)}</span></td><td class="sal">${nmx(x.saldo)}</td></tr>`).join("")}
         </tbody><tfoot><tr><td>Total</td><td class="pos">${nmx(TD)}</td><td class="neg">${nmx(TG)}</td><td><span class="pill ${TD-TG<0?"neg":"pos"}">${TD-TG>0?"+":""}${nmx(TD-TG)}</span></td><td></td></tr></tfoot></table></div>
@@ -4792,7 +4792,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.26-152";
+const APP_BUILD="2026.12.29-153";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
