@@ -298,6 +298,21 @@ input[type=date]{min-width:0;max-width:100%}
 #splash.listo .sp-prog,#splash.listo .sp-tip{display:none}
 /* ===== intro animada (≈3 s) ===== */
 .sp-stage{position:relative;width:210px;height:210px}
+#splash.con-nip{justify-content:flex-start;padding-top:max(28px,env(safe-area-inset-top));gap:6px}
+#splash.con-nip .sp-stage{width:150px;height:150px}#splash.con-nip .sp-stage svg{width:150px;height:150px}
+#splash.con-nip .sp-sub,#splash.con-nip #splashMsg{display:none}
+#nipBox{display:flex;flex-direction:column;align-items:center;width:100%;max-width:330px;margin-top:6px}
+.nip-t{font-size:24px;font-weight:900;letter-spacing:.01em}
+.nip-d{display:flex;gap:18px;margin:14px 0 4px}.nip-d i{width:16px;height:16px;border-radius:50%;border:2.5px solid #fff;transition:background .12s}
+.nip-d i.on{background:#fff}.nip-d.mal{animation:nipMal .35s}
+@keyframes nipMal{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.nip-m{min-height:18px;font-size:13px;color:#ffd6d6;margin-bottom:10px;text-align:center}
+.nip-k{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%}
+.nip-k button{height:64px;border:0;border-radius:16px;background:rgb(255 255 255 / .14);color:#fff;font:inherit;font-size:28px;font-weight:800;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.nip-k button:active{background:rgb(255 255 255 / .28)}
+.nip-k .nip-bio{background:#ffc84a;color:#2b2200;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px}
+.nip-k .nip-del{background:transparent;font-size:16px}
+.nip-olv{margin-top:16px;background:none;border:0;color:#fff;font:inherit;font-size:15px;text-decoration:underline;cursor:pointer}
 .sp-glow{position:absolute;inset:-30px;border-radius:50%;background:radial-gradient(circle,rgb(255 211 110 / .35),transparent 62%);opacity:0;animation:spGlow 1.2s 1.3s ease-out forwards, spBreath 2.6s 2.5s ease-in-out infinite}
 .sp-logo2{position:relative;overflow:visible;filter:drop-shadow(0 12px 30px rgb(0 0 0 / .4))}
 .sp-ring{transform-origin:110px 110px;animation:spSpin 12s linear infinite, spFade .8s ease both}
@@ -803,6 +818,7 @@ main.scrolled .filt .search{padding-top:9px;padding-bottom:9px}
       <div class="card menu" style="padding:2px 12px">
         <button class="item" id="reload"><span class="ico">🔄</span><span class="grow"><div class="t">Actualizar datos</div><div class="s" id="lastSync">Vuelve a leer la hoja de Google</div></span></button>
         <button class="item" id="respaldo"><span class="ico i">🛟</span><span class="grow"><div class="t">Respaldar mi hoja</div><div class="s">Guarda una copia completa en tu Google Drive</div></span><span class="arrow">›</span></button>
+        <button class="item" id="nipBtn"><span class="ico">🔢</span><span class="grow"><div class="t">Cambiar mi NIP</div><div class="s">El NIP de 4 dígitos para entrar a la app</div></span></button>
         <button class="item" id="bioBtn"><span class="ico">🔒</span><span class="grow"><div class="t">Entrar con huella</div><div class="s" id="bioTxt">Pide tu huella cada vez que abras la app</div></span></button>
         <button class="item hide" id="olvidar"><span class="ico">🔑</span><span class="grow"><div class="t">Olvidar clave guardada</div><div class="s">La app te la pedirá la próxima vez</div></span></button>
         <a class="item" id="sheetLink" href="#" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><span class="ico i">📗</span><span class="grow"><div class="t">Abrir la hoja de Google</div><div class="s">Catálogos, saldos iniciales y respaldo</div></span><span class="arrow">↗</span></a>
@@ -1192,8 +1208,49 @@ function huellaVerificar(){
     allowCredentials:[{type:"public-key", id:UB64(store("fc_bio")), transports:["internal"]}], userVerification:"required", timeout:60000 }})
   .then(a=>{ const ad=new Uint8Array(a.response.authenticatorData); return !!(ad[32]&0x04); });   // bandera UV: el teléfono sí verificó tu huella
 }
+/* ===== 🔢 Entrar con NIP de 4 dígitos (y huella) ===== */
+async function nipHash(v){ try{ const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("fRME·"+v)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""); }catch(e){ let h=0; for(const ch of "fRME·"+v) h=(h*31+ch.charCodeAt(0))|0; return "h"+h; } }
+function nipOn(){ return !!store("fc_nip"); }
+function nipPantalla(modo, msg, alEntrar){
+  // modo: "entrar" | "crear" | "confirmar"
+  spStop(); const sp=$("#splash"); sp.classList.remove("hide"); sp.classList.add("listo","con-nip"); $("#claveForm").classList.add("hide");
+  ["reentrar","usarClave"].forEach(i=>{ const x=$("#"+i); if(x) x.classList.add("hide"); });
+  let bx=$("#nipBox"); if(!bx){ bx=document.createElement("div"); bx.id="nipBox"; sp.appendChild(bx); }
+  const bio=huellaOn()&&modo==="entrar", tit={entrar:"Escribe tu NIP", crear:"Crea tu NIP de 4 dígitos", confirmar:"Confirma tu NIP"}[modo];
+  bx.classList.remove("hide");
+  bx.innerHTML=`<div class="nip-t">${tit}</div><div class="nip-d" id="nipD">${"<i></i>".repeat(4)}</div><div class="nip-m" id="nipM">${msg||""}</div>
+    <div class="nip-k">${[1,2,3,4,5,6,7,8,9].map(n=>`<button type="button" data-n="${n}">${n}</button>`).join("")}
+      ${bio? `<button type="button" class="nip-bio" id="nipBio"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 11v4"/><path d="M8.5 13c0-2 1.5-3.5 3.5-3.5s3.5 1.5 3.5 3.5v2"/><path d="M6 15v-2a6 6 0 0 1 12 0v1"/><path d="M4 12a8 8 0 0 1 16 0"/><path d="M12 15c0 2-1 4-2 5"/><path d="M15.5 16c0 1.5-.5 3-1.2 4"/></svg>Huella</button>` : `<span></span>`}
+      <button type="button" data-n="0">0</button><button type="button" class="nip-del" id="nipDel">Borrar</button></div>
+    <button type="button" class="nip-olv" id="nipOlv">${modo==="entrar"? "Olvidé mi NIP" : "Entrar con mi clave"}</button>`;
+  let v=""; const pinta=()=>$$("#nipD i").forEach((d,i)=>d.classList.toggle("on",i<v.length));
+  const err=t=>{ $("#nipM").textContent=t; const d=$("#nipD"); d.classList.remove("mal"); void d.offsetWidth; d.classList.add("mal"); try{ navigator.vibrate&&navigator.vibrate(120); }catch(e){} v=""; setTimeout(pinta,250); };
+  const listo=async()=>{ if(modo==="entrar"){ const h=await nipHash(v);
+      if(h===store("fc_nip")){ store("fc_nipMal",""); bx.classList.add("hide"); sp.classList.remove("con-nip"); alEntrar(); return; }
+      const n=(+store("fc_nipMal")||0)+1; store("fc_nipMal",String(n));
+      if(n>=5){ store("fc_nipMal",""); bx.classList.add("hide"); sp.classList.remove("con-nip"); S.bloq=false; return pedirClaveSegura("Demasiados intentos. Entra con tu clave de acceso."); }
+      return err("NIP incorrecto · te quedan "+(5-n)+" intentos"); }
+    if(modo==="crear"){ const p=v; return nipPantalla("confirmar","",async()=>{}), S.nipNuevo=p; }
+    if(modo==="confirmar"){ if(v!==S.nipNuevo){ S.nipNuevo=""; return nipPantalla("crear","Los NIP no coinciden. Escríbelo de nuevo.",alEntrar); }
+      store("fc_nip",await nipHash(v)); S.nipNuevo=""; bx.classList.add("hide"); sp.classList.remove("con-nip"); toast("🔢 NIP guardado"); (S.nipAlEntrar||alEntrar)(); } };
+  if(modo==="crear") S.nipAlEntrar=alEntrar;
+  const tecla=n=>{ if(v.length>=4) return; v+=n; pinta(); if(v.length===4) setTimeout(listo,120); };
+  $$("[data-n]",bx).forEach(b=>b.onclick=()=>tecla(b.dataset.n));
+  $("#nipDel").onclick=()=>{ v=v.slice(0,-1); pinta(); };
+  $("#nipOlv").onclick=()=>{ bx.classList.add("hide"); sp.classList.remove("con-nip"); S.bloq=false; pedirClaveSegura(modo==="entrar"? "Escribe tu clave de acceso; después creas un NIP nuevo." : null, modo==="entrar"); };
+  const hb=$("#nipBio"); if(hb){ const go=()=>huellaVerificar().then(ok=>{ if(ok){ bx.classList.add("hide"); sp.classList.remove("con-nip"); alEntrar(); } else $("#nipM").textContent="No se confirmó tu huella. Usa tu NIP."; })
+      .catch(e=>{ $("#nipM").textContent= e&&e.name==="NotAllowedError"? "Huella cancelada. Usa tu NIP o inténtalo otra vez." : "No se pudo usar la huella aquí. Usa tu NIP."; });
+    hb.onclick=go; if(!S.bioAuto){ S.bioAuto=true; setTimeout(go,350); } }
+  pinta();
+  // teclado físico
+  document.onkeydown=e=>{ if(bx.classList.contains("hide")) return; if(/^\d$/.test(e.key)) tecla(e.key); else if(e.key==="Backspace"){ v=v.slice(0,-1); pinta(); } };
+}
 function pantallaEntrar(msg){
   if(!claveGuardada()){ if(typeof pedirClave==="function") return pedirClave(msg); }
+  { const pasarN=()=>{ store("fc_abierta","1"); $("#splash").classList.remove("listo");
+      if(S.bloq&&S.d){ S.bloq=false; $("#splash").classList.add("hide"); render(); return; }
+      checarVersion(true).then(nueva=>{ if(!nueva) load(); }); };
+    return nipPantalla(nipOn()? "entrar" : "crear", nipOn()? "" : "La usarás para entrar a tu app.", pasarN); }
   spStop(); $("#splash").classList.remove("hide"); $("#splash").classList.add("listo");
   const bio=huellaOn(); $("#splashMsg").textContent= bio? (msg&&!/Toca Entrar/.test(msg)? msg+" " : "")+"Usa tu huella para entrar." : msg||"";
   $("#claveForm").classList.add("hide");
@@ -1211,13 +1268,18 @@ function pantallaEntrar(msg){
   u.onclick=()=>{ r.classList.add("hide"); u.classList.add("hide"); S.bloq=false; pedirClaveSegura(); };
   if(bio&&!S.bioAuto){ S.bioAuto=true; setTimeout(()=>{ if(!r.classList.contains("hide")) r.click(); },350); }   // pide la huella sola al abrir
 }
+document.addEventListener("click",e=>{ if(e.target.closest&&e.target.closest("#nipBtn")){ S.nipCambio=true; const vuelve=()=>{ $("#splash").classList.add("hide"); render(); };
+  nipPantalla("crear","Escribe tu NIP nuevo.",vuelve); const o=$("#nipOlv"); if(o){ o.textContent="Cancelar"; o.onclick=()=>{ $("#nipBox").classList.add("hide"); $("#splash").classList.remove("con-nip"); vuelve(); }; } } });
 /* Con la huella activada, la clave escrita debe coincidir con la guardada (si no, no entra) */
-function pedirClaveSegura(){
-  spStop(); $("#splash").classList.remove("hide"); $("#splash").classList.add("listo"); $("#splashMsg").textContent="Escribe tu clave de acceso para entrar.";
+function pedirClaveSegura(msg, nuevoNip){
+  spStop(); $("#splash").classList.remove("hide"); $("#splash").classList.add("listo"); $("#splashMsg").textContent=msg||"Escribe tu clave de acceso para entrar.";
   const f=$("#claveForm"); f.classList.remove("hide"); setTimeout(()=>$("#claveIn").focus(),100);
   f.onsubmit=ev=>{ ev.preventDefault(); const v=$("#claveIn").value.trim(); if(!v) return;
     if(claveGuardada()&&v!==store("fc_clave")){ $("#claveIn").value=""; $("#splashMsg").textContent="Clave incorrecta. Intenta de nuevo."; return; }
-    $("#claveIn").value=""; f.classList.add("hide"); store("fc_abierta","1"); if(S.d){ $("#splash").classList.add("hide"); render(); } else load(); };
+    $("#claveIn").value=""; f.classList.add("hide");
+    const entra=()=>{ store("fc_abierta","1"); if(S.d){ $("#splash").classList.add("hide"); render(); } else load(); };
+    if(nuevoNip){ store("fc_nip",""); return nipPantalla("crear","Crea tu NIP nuevo.",entra); }
+    entra(); };
 }
 /* Se vuelve a bloquear si la app estuvo en segundo plano más de 1 minuto */
 let ocultaDesde=0;
@@ -4792,7 +4854,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.29-153";
+const APP_BUILD="2026.12.31-154";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
