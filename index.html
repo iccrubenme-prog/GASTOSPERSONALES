@@ -722,6 +722,7 @@ input[type=date]{min-width:0;max-width:100%}
 .pg-des{margin-top:6px;padding:8px 10px;border-radius:12px;background:var(--surface);display:flex;flex-direction:column;gap:3px}
 .pp-box{margin-top:8px;padding:8px 10px;border-radius:12px;background:var(--surface);display:flex;flex-direction:column;gap:3px}
 .ac-l{max-height:300px;overflow:auto}
+.cl-q{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--primary-soft);border-radius:12px;padding:8px 10px;margin-bottom:8px;font-size:12.5px}
 .mas-h{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 4px -4px}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}
 #toast .tb{background:none;border:0;color:#9fb0ff;font-weight:800;font-size:14px;padding:2px 4px;cursor:pointer}
@@ -779,6 +780,7 @@ main.scrolled .filt .search{padding-top:9px;padding-bottom:9px}
     <section class="page on" id="p-inicio"></section>
     <section class="page" id="p-movs">
       <div class="seg" id="mvVista" style="margin-bottom:8px"><button data-mv="lista">📋 Lista</button><button data-mv="cal">📅 Calendario</button></div>
+      <input class="search hide" id="mvQc" type="search" placeholder="Buscar en todo el historial…" aria-label="Buscar" style="margin-bottom:8px">
       <div id="mvCal" class="hide"></div>
       <div class="filt" id="mvFilt"><div class="nav"><button id="mvPrev" aria-label="Mes anterior">‹</button><b id="mvMes"></b><button id="mvNext" aria-label="Mes siguiente">›</button></div>
       <input class="search" id="mvQ" type="search" placeholder="Buscar en todo el historial…" aria-label="Buscar">
@@ -1822,11 +1824,12 @@ function mvShift(k){
 }
 $("#mvPrev").onclick=()=>mvShift(-1);
 $("#mvNext").onclick=()=>mvShift(1);
+$("#mvQc").oninput=e=>{ clearTimeout(qT); qT=setTimeout(()=>{ S.calQ=norm(e.target.value.trim()); rCal(); },250); };
 let qT; $("#mvQ").oninput=e=>{ clearTimeout(qT); qT=setTimeout(()=>{ S.q=norm(e.target.value); S.lim=200; rMovs(); },200); };
 function rMovs(){
   if(!S.mvVista){ try{ S.mvVista=localStorage.getItem("fc_mvVista")||"lista"; }catch(e){ S.mvVista="lista"; } }
   $$("#mvVista [data-mv]").forEach(b=>{ b.classList.toggle("on",b.dataset.mv===S.mvVista); b.onclick=()=>{ S.mvVista=b.dataset.mv; try{ localStorage.setItem("fc_mvVista",S.mvVista); }catch(e){} rMovs(); }; });
-  const cal=S.mvVista==="cal"; ["#mvFilt","#mvSum","#mvListCard"].forEach(q=>$(q).classList.toggle("hide",cal)); $("#mvCal").classList.toggle("hide",!cal);
+  const cal=S.mvVista==="cal"; ["#mvFilt","#mvSum","#mvListCard"].forEach(q=>$(q).classList.toggle("hide",cal)); $("#mvCal").classList.toggle("hide",!cal); $("#mvQc").classList.toggle("hide",!cal);
   if(cal) return rCal();
   const L=catList(); if(!S.mvCat){ const c=catorcenaActual(S.hoy)||L[L.length-1]; S.mvCat=c&&c.ID; }
   const cat = S.d.catorcenas.find(c=>c.ID===S.mvCat);
@@ -1907,12 +1910,14 @@ const calG=m=>esGastoEf(m), calI=m=>m.Tipo==="Ingreso"&&m.Fuente!==VALES;
 function kfmt(v){ v=Math.abs(v); return v>=10000? "$"+Math.round(v/1000)+"k" : v>=1000? "$"+(Math.round(v/100)/10)+"k" : "$"+Math.round(v); }
 function kfull(v){ return "$"+Math.round(Math.abs(v)).toLocaleString("es-MX"); }
 const MES_C=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+// movimientos del calendario: todos, o solo los que coinciden con lo que buscaste
+function calMovs(){ const q=S.calQ; return q? S.movs.filter(m=>norm([m.Descripcion,m.Categoria,m.Subcategoria,m.Fuente,m.Cuenta,m.Vehiculo,m.Nota].join(" ")).includes(q)) : S.movs; }
 function rCal(){
   const el=$("#mvCal"); S.calModo=S.calModo||"mes"; S.calMes=S.calMes||S.hoy.slice(0,7); S.calAnio=S.calAnio||+S.hoy.slice(0,4);
   const modo=S.calModo, ym=S.calMes, y=modo==="mes"? +ym.slice(0,4) : S.calAnio;
-  const tot=(R)=>({g:sum(R.filter(calG)), i:sum(R.filter(calI)), n:R.filter(calG).length});
+  const MV=calMovs(); const tot=(R)=>({g:sum(R.filter(calG)), i:sum(R.filter(calI)), n:R.filter(calG).length});
   const mesGrid=()=>{ const [yy,mm]=ym.split("-").map(Number), dIn=new Date(yy,mm,0).getDate(), off=(new Date(yy,mm-1,1).getDay()+6)%7;
-    const R=S.movs.filter(m=>m.Fecha.startsWith(ym)), porDia={}; R.forEach(m=>{ const d=+m.Fecha.slice(8,10); (porDia[d]=porDia[d]||[]).push(m); });
+    const R=MV.filter(m=>m.Fecha.startsWith(ym)), porDia={}; R.forEach(m=>{ const d=+m.Fecha.slice(8,10); (porDia[d]=porDia[d]||[]).push(m); });
     const mx0=Math.max(1,...Object.values(porDia).map(L=>sum(L.filter(calG)))), T=tot(R), dias=Object.values(porDia).filter(L=>L.some(calG)).length;
     let cells=""; for(let i=0;i<off;i++) cells+=`<span></span>`;
     for(let d=1; d<=dIn; d++){ const L=porDia[d]||[], g=sum(L.filter(calG)), ii=sum(L.filter(calI)), f=ym+"-"+pad(d), hoy=f===S.hoy, fut=f>S.hoy;
@@ -1921,21 +1926,23 @@ function rCal(){
       <div class="cl-g">${["L","M","M","J","V","S","D"].map(x=>`<span class="cl-w">${x}</span>`).join("")}${cells}</div>
       <div class="cl-f"><div><small>Gastos del mes</small><b class="neg">−${mx2(T.g)}</b></div><div><small>Ingresos</small><b class="pos priv">+${mx2(T.i)}</b></div><div><small>Días con gasto</small><b>${dias}</b></div></div>
       <div class="small muted">En cada día el monto va al peso; toca el día o el nombre del mes para ver el detalle con centavos.</div></div>`; };
-  const anioGrid=()=>{ const R=S.movs.filter(m=>m.Fecha.startsWith(String(y))), M={}; R.forEach(m=>{ const k=+m.Fecha.slice(5,7); (M[k]=M[k]||[]).push(m); });
+  const anioGrid=()=>{ const R=MV.filter(m=>m.Fecha.startsWith(String(y))), M={}; R.forEach(m=>{ const k=+m.Fecha.slice(5,7); (M[k]=M[k]||[]).push(m); });
     const mx0=Math.max(1,...Object.values(M).map(L=>sum(L.filter(calG)))), T=tot(R);
     return `<div class="card cl"><div class="cl-nav"><button type="button" data-cy="-1">‹</button><button type="button" class="cl-t" data-cz="${y}">${y} <span class="small muted">🔍</span></button><button type="button" data-cy="1">›</button></div>
       <div class="cl-y">${MES_C.map((n,i)=>{ const L=M[i+1]||[], g=sum(L.filter(calG)), ii=sum(L.filter(calI)), k=y+"-"+pad(i+1), sel=modo==="ambos"&&k===ym, fut=k>S.hoy.slice(0,7);
         return `<button type="button" class="cl-m ${sel?"sel":""} ${fut?"fut":""} ${k===S.hoy.slice(0,7)?"hoy":""}" data-cm="${k}" style="${g? `--h:${(0.10+0.45*g/mx0).toFixed(2)}`:""}"><b>${n}</b>${g? `<i class="neg">−${mx2(g).replace("−","")}</i>`:""}${ii? `<i class="pos priv">+${mx2(ii)}</i>`:""}</button>`; }).join("")}</div>
       <div class="cl-f"><div><small>Gastos ${y}</small><b class="neg">−${mx2(T.g)}</b></div><div><small>Ingresos</small><b class="pos priv">+${mx2(T.i)}</b></div><div><small>Neto</small><b class="${T.i-T.g<0?"neg":"pos"} priv">${mx2(T.i-T.g)}</b></div></div>
       <div class="small muted">${modo==="ambos"? "Toca un mes para ver sus días abajo; 🔍 en el título abre el detalle del año." : "Toca un mes o el año para ver el detalle."}</div></div>`; };
-  el.innerHTML=`<div class="seg" style="margin-bottom:8px">${[["mes","Mes · días"],["anio","Año · meses"],["ambos","Ambos"]].map(([k,l])=>`<button data-cmodo="${k}" class="${modo===k?"on":""}">${l}</button>`).join("")}</div>
+  const filtro= S.calQ? (()=>{ const G=MV.filter(calG), I=MV.filter(calI); return `<div class="cl-q"><span>🔍 «${esc($("#mvQc").value.trim())}» · ${G.length+I.length} movimientos en todo tu historial${G.length? " · gastos <b class='neg'>−"+mx2(sum(G))+"</b>":""}${I.length? " · ingresos <b class='pos priv'>+"+mx2(sum(I))+"</b>":""}</span><button type="button" class="btn sm" id="clQx">✕ Quitar</button></div>`; })() : "";
+  el.innerHTML=`${filtro}<div class="seg" style="margin-bottom:8px">${[["mes","Mes · días"],["anio","Año · meses"],["ambos","Ambos"]].map(([k,l])=>`<button data-cmodo="${k}" class="${modo===k?"on":""}">${l}</button>`).join("")}</div>
     ${modo!=="mes"? anioGrid():""}${modo!=="anio"? mesGrid():""}`;
+  { const x=$("#clQx",el); if(x) x.onclick=()=>{ S.calQ=""; $("#mvQc").value=""; rCal(); }; }
   $$("[data-cmodo]",el).forEach(b=>b.onclick=()=>{ S.calModo=b.dataset.cmodo; if(S.calModo!=="mes") S.calAnio=+S.calMes.slice(0,4); rCal(); });
   $$("[data-cn]",el).forEach(b=>b.onclick=()=>{ S.calMes=addMonth(S.calMes,+b.dataset.cn); S.calAnio=+S.calMes.slice(0,4); rCal(); });
   $$("[data-cy]",el).forEach(b=>b.onclick=()=>{ S.calAnio+= +b.dataset.cy; if(modo==="ambos") S.calMes=S.calAnio+S.calMes.slice(4); rCal(); });
-  $$("[data-cd]",el).forEach(b=>b.onclick=()=>{ const f=b.dataset.cd; calZoom(sDate(f)+" "+f.slice(0,4), S.movs.filter(m=>m.Fecha===f)); });
-  $$("[data-cm]",el).forEach(b=>b.onclick=()=>{ const k=b.dataset.cm; if(modo==="ambos"){ S.calMes=k; rCal(); } else calZoom(mLabel(k), S.movs.filter(m=>m.Fecha.startsWith(k))); });
-  $$("[data-cz]",el).forEach(b=>b.onclick=()=>{ const k=b.dataset.cz; calZoom(k.length===4? "Año "+k : mLabel(k), S.movs.filter(m=>m.Fecha.startsWith(k))); });
+  $$("[data-cd]",el).forEach(b=>b.onclick=()=>{ const f=b.dataset.cd; calZoom(sDate(f)+" "+f.slice(0,4), MV.filter(m=>m.Fecha===f)); });
+  $$("[data-cm]",el).forEach(b=>b.onclick=()=>{ const k=b.dataset.cm; if(modo==="ambos"){ S.calMes=k; rCal(); } else calZoom(mLabel(k), MV.filter(m=>m.Fecha.startsWith(k))); });
+  $$("[data-cz]",el).forEach(b=>b.onclick=()=>{ const k=b.dataset.cz; calZoom(k.length===4? "Año "+k : mLabel(k), MV.filter(m=>m.Fecha.startsWith(k))); });
 }
 /* Detalle de un día, mes o año: si solo hay gastos o solo ingresos abre su zoom; si hay ambos, primero eliges */
 function calZoom(titulo, R){
@@ -4854,7 +4861,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2026.12.31-154";
+const APP_BUILD="2027.01.01-156";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
