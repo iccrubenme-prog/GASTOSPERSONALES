@@ -1098,7 +1098,7 @@ function spDone(){
 }
 /* ================= carga ================= */
 function recargarSilencioso(msg){
-  return api("getData").then(d=>{ S.d=d; build(); try{ plzAutoRend(); }catch(e){} render(); renderMas(); if(msg) toast(msg); })
+  return api("getData").then(d=>{ S.d=d; build(); verificarBorrados(); try{ plzAutoRend(); }catch(e){} render(); renderMas(); if(msg) toast(msg); })
     .catch(e=>toast("Se guardó, pero no pude actualizar la vista: "+(e.message||e)+". Toca 🔄 Actualizar datos."));
 }
 function load(){
@@ -1106,7 +1106,7 @@ function load(){
   if(cache && !S.d){ try{ S.d=cache; build(); spDone(); render(); renderMas(); rapido=true; syncPill(true); }catch(e){ S.d=null; rapido=false; } }
   if(!rapido) spStart();
   api("getData").then(d=>{
-    if(!rapido) spSet(90,"Calculando catorcenas y ahorros…"); S.d = d; build(); spDone(); syncPill(false); const av=$("#avisoCarga"); if(av) av.remove();
+    if(!rapido) spSet(90,"Calculando catorcenas y ahorros…"); S.d = d; build(); verificarBorrados(); spDone(); syncPill(false); const av=$("#avisoCarga"); if(av) av.remove();
     $("#lastSync").textContent = "Última lectura: "+new Date().toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"});
     if(d.url) $("#sheetLink").href = d.url;
     migrarProyectos();
@@ -1160,12 +1160,21 @@ function sortMovs(){ S.movs.sort((a,b)=> a.Fecha<b.Fecha?1 : a.Fecha>b.Fecha?-1 
 
 /* ================= cola sin conexión ================= */
 function pend(){ return store("fc_pend") || []; }
-function setPend(p){ store("fc_pend", p); syncBadge(); }
+function setPend(p){ const t=store("fc_borrados")||{}; let ch=false;
+  p.forEach(x=>{ if(x.op==="del"&&!t[x.id]){ t[x.id]={n:0,f:Date.now()}; ch=true; } else if(x.op==="save"&&x.o&&t[x.o.ID]){ delete t[x.o.ID]; ch=true; } });
+  if(ch) store("fc_borrados",t); store("fc_pend", p); syncBadge(); }
+/* Al leer la hoja: si algo que borraste sigue ahí, no se esconde en silencio: se vuelve a borrar y te aviso */
+function verificarBorrados(){ const t=store("fc_borrados")||{}, ids=Object.keys(t); if(!ids.length||!S.d||!S.d.movs) return;
+  const srv=new Map(S.d.movs.map(rowToObj).map(m=>[String(m.ID),m])), p=pend(), enCola=new Set(p.filter(x=>x.op==="del").map(x=>String(x.id))), re=[], mal=[];
+  ids.forEach(id=>{ if(!srv.has(String(id))){ delete t[id]; return; } if(enCola.has(String(id))) return; t[id].n=(t[id].n||0)+1; if(t[id].n<=2){ p.push({op:"del",id}); re.push(String(id)); } else { mal.push(srv.get(String(id))); delete t[id]; } });
+  store("fc_borrados",t);
+  if(re.length){ store("fc_pend",p); syncBadge(); S.movs=S.movs.filter(m=>!re.includes(String(m.ID))); toast("⚠️ "+re.length+(re.length===1?" movimiento que borraste seguía":" movimientos que borraste seguían")+" en tu hoja. Lo estoy borrando otra vez."); setTimeout(flush,300); }
+  if(mal.length) setTimeout(()=>alert("⚠️ No pude borrar de tu hoja:\n\n"+mal.map(m=>"• "+m.Fecha+" · "+(m.Descripcion||m.Tipo)+" · "+mx2(m.Monto)+" (ID "+m.ID+")").join("\n")+"\n\nSigue apareciendo porque sigue en la hoja MOVIMIENTOS. Bórralo directo en la hoja (busca ese ID) o vuelve a intentarlo."),600); }
 function syncBadge(){ S.pendSet=pendIds(); const n=pend().length; const s=$("#sync"); s.textContent = n? n+" pendiente"+(n>1?"s":"") : ""; s.style.display = n?"":"none"; }
 function applyPending(){ for(const p of pend()){ if(p.op==="save"){ const i=S.movs.findIndex(m=>m.ID===p.o.ID); const o=Object.assign({},p.o,{Monto:+p.o.Monto}); if(i>=0) S.movs[i]=o; else S.movs.push(o); } else if(p.op==="del"){ S.movs=S.movs.filter(m=>m.ID!==p.id); } } }
 let flushing=false;
 async function flush(){
-  if(flushing) return; flushing=true; let nuevasCols=false;
+  if(flushing) return; flushing=true; let nuevasCols=false, okDel=0, sinConf=0;
   try{
     let p=pend();
     while(p.length){
@@ -1175,14 +1184,14 @@ async function flush(){
           /* columnas nuevas (p. ej. Chedraui, MonGanado): la hoja las acaba de crear y aún no están en movH; se conservan y se recargan los encabezados */
           Object.keys(it.o).forEach(k=>{ if(!H.includes(k)) o[k]=it.o[k]; }); if(Array.isArray(row)&&row.length>H.length) nuevasCols=true;
           const i=S.movs.findIndex(m=>m.ID===o.ID); if(i>=0) S.movs[i]=o; }
-        else await api("deleteMov", it.id);
+        else { const r=await api("deleteMov", it.id); if(r&&r.borrados) okDel++; else sinConf++; }
       }catch(e){
         const msg=String(e&&e.message||e);
-        if(e&&e.auth){ syncBadge(); pedirClave("Tu clave cambió. Escríbela de nuevo."); break; } if(/No encontr|Faltan|permiso|desconocida/.test(msg)){ toast(msg); } else { syncBadge(); break; }
+        if(e&&e.auth){ syncBadge(); pedirClave("Tu clave cambió. Escríbela de nuevo."); break; } if(/No encontr|Faltan|permiso|desconocida/.test(msg)){ toast(it.op==="del"? "⚠️ Tu hoja dice: "+msg+" Lo reviso al volver a leer tus datos." : msg); } else { syncBadge(); break; }
       }
       p=pend(); p.shift(); setPend(p);
     }
-  } finally { flushing=false; sortMovs(); syncBadge(); render(); if(nuevasCols) setTimeout(()=>recargarSilencioso(),300); }
+  } finally { flushing=false; sortMovs(); syncBadge(); render(); if(okDel) toast("✅ "+(okDel===1?"Borrado":okDel+" borrados")+" también en tu hoja"); else if(sinConf) toast("Enviado a tu hoja. Pega el Code.gs nuevo para que la app confirme cada borrado."); if(nuevasCols) setTimeout(()=>recargarSilencioso(),300); }
 }
 window.addEventListener("online", flush);
 
@@ -4378,7 +4387,7 @@ $("#fDel").onclick=()=>{
   const id=F.edit.ID, rx=repIds(id), ids=[id].concat(F.unir||[]); S.movs.forEach(m=>{ if(m.ID===rx.a||m.ID===rx.b) ids.push(m.ID); }); F.unir=null;
   S.movs=S.movs.filter(m=>!ids.includes(m.ID)); sortMovs();
   const p=pend().filter(x=>!(x.op==="save"&&ids.includes(x.o.ID))); ids.forEach(i=>p.push({op:"del",id:i})); setPend(p);
-  closeForm(); render(); toast("Movimiento eliminado"); flush();
+  closeForm(); render(); toast(navigator.onLine===false? "Eliminado aquí · se borrará de tu hoja cuando tengas señal" : "Eliminando de tu hoja…"); flush();
 };
 function submit(again){
   const t=F.t, e=$("#fErr"), v=id=>$(id).value.trim();
@@ -4931,7 +4940,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.01-165";
+const APP_BUILD="2027.01.02-166";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
