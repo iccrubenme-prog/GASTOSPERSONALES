@@ -2839,7 +2839,12 @@ function ctaOpts(tipos, sel, only){
   return '<option value="">Elige…</option>'+Object.entries(g).map(([t,l])=>`<optgroup label="${esc(t)}">${l.map(c=>`<option${c===sel?" selected":""}>${esc(c)}</option>`).join("")}</optgroup>`).join("");
 }
 function openForm(m, lock){ if(m&&m.ID&&typeof esCashback==="function"&&esCashback(m)) return cashbackForm(m.CuentaDestino,m);
-  m = m || {};
+  m = m || {}; F.unir=null;
+  if(m.ID&&m.Tipo==="Inversión"&&!m.Cuenta&&/Pase de efectivo a inversión/.test(m.Nota||"")){
+    const par=S.movs.find(k=>k.ID!==m.ID&&k.Tipo==="Inversión"&&!k.Cuenta&&k.Fecha===m.Fecha&&Math.abs(k.Monto-m.Monto)<0.005&&/Pase de efectivo a inversión/.test(k.Nota||"")&&k.MovInversion!==m.MovInversion&&k.Instrumento!==m.Instrumento);
+    if(par){ const r=m.MovInversion==="Retiro"? m : par, a= r===m? par : m; F.unir=[a.ID];
+      m=Object.assign({},r,{Tipo:"Transferencia",Cuenta:INV_PRE+r.Instrumento,CuentaDestino:INV_PRE+a.Instrumento,Instrumento:"",MovInversion:"",Descripcion:r.Instrumento+" → "+a.Instrumento}); } }
+  const unir0=F.unir;
   F.lock = lock || null; F.descAuto = null; F.dupOk=false;
   { const tp = esTenate(m.Fuente) && m.Monto ? tenParts(m) : {app:0,prop:0}; $("#fTenA").value = tp.app||""; $("#fTenP").value = tp.prop||""; }
   F.proy = esProy(m.Fuente)? (m.Subcategoria||null) : null;
@@ -4057,8 +4062,7 @@ function moverAInversion(pre,amt){
     if(m>o.v+0.009) return $("#mvE",pk).textContent="No puede ser más de lo que tienes ("+mx2(o.v)+").";
     const base={Categoria:"",Subcategoria:"",Fuente:"",CuentaDestino:"",Vehiculo:"",Km:"",Litros:"",MesesMSI:""}, f=S.hoy, p=pend(), L=[];
     if(o.k.startsWith("INS:")){ const ins=o.k.slice(4);
-      L.push(Object.assign({},base,{ID:uid(),Tipo:"Inversión",Fecha:f,Monto:m,MovInversion:"Retiro",Instrumento:ins,Cuenta:"",Descripcion:"Retiro "+ins+" → "+st.d,Nota:"Pase de efectivo a inversión"}));
-      L.push(Object.assign({},base,{ID:uid(),Tipo:"Inversión",Fecha:f,Monto:m,MovInversion:"Aportación",Instrumento:st.d,Cuenta:"",Descripcion:"Aportación "+st.d+" (desde "+ins+")",Nota:"Pase de efectivo a inversión"}));
+      L.push(Object.assign({},base,{ID:uid(),Tipo:"Transferencia",Fecha:f,Monto:m,Cuenta:INV_PRE+ins,CuentaDestino:INV_PRE+st.d,Instrumento:"",MovInversion:"",Descripcion:ins+" → "+st.d,Nota:"Pase de efectivo a inversión"}));
     } else { const cta=o.k.slice(4); L.push(Object.assign({},base,{ID:uid(),Tipo:"Inversión",Fecha:f,Monto:m,MovInversion:"Aportación",Instrumento:st.d,Cuenta:cta,Descripcion:"Aportación "+st.d+" (desde "+(cta===AHORRO?"Ahorro":cta)+")",Nota:"Pase de efectivo a inversión"})); }
     L.forEach(x=>{ S.movs.push(x); p.push({op:"save",o:x}); }); sortMovs(); setPend(p); flush(); ddClose(); toast("Movido "+mx2(m)+" a "+st.d); render();
   };
@@ -4342,7 +4346,7 @@ let delArm=false;
 $("#fDel").onclick=()=>{
   if(!delArm){ delArm=true; $("#fDel").textContent="¿Seguro?"; setTimeout(()=>{ delArm=false; $("#fDel").textContent="Eliminar"; },3000); return; }
   delArm=false; $("#fDel").textContent="Eliminar";
-  const id=F.edit.ID, rx=repIds(id), ids=[id]; S.movs.forEach(m=>{ if(m.ID===rx.a||m.ID===rx.b) ids.push(m.ID); });
+  const id=F.edit.ID, rx=repIds(id), ids=[id].concat(F.unir||[]); S.movs.forEach(m=>{ if(m.ID===rx.a||m.ID===rx.b) ids.push(m.ID); }); F.unir=null;
   S.movs=S.movs.filter(m=>!ids.includes(m.ID)); sortMovs();
   const p=pend().filter(x=>!(x.op==="save"&&ids.includes(x.o.ID))); ids.forEach(i=>p.push({op:"del",id:i})); setPend(p);
   closeForm(); render(); toast("Movimiento eliminado"); flush();
@@ -4427,7 +4431,9 @@ function submit(again){
   // guardado optimista + cola
   const i=S.movs.findIndex(m=>m.ID===o.ID); if(i>=0) S.movs[i]=o; else S.movs.push(o); sortMovs();
   if(t==="Gasto" && o.Descripcion){ const k=norm(o.Descripcion); S.mem[k]=o; S.freq[k]=(S.freq[k]||0)+1; }
-  const p=pend().filter(x=>!(x.op==="save"&&x.o.ID===o.ID)); p.push({op:"save",o}); setPend(p);
+  const p=pend().filter(x=>!(x.op==="save"&&x.o.ID===o.ID)); p.push({op:"save",o});
+  if(F.unir&&F.unir.length){ const ids=F.unir.filter(i=>i!==o.ID); S.movs=S.movs.filter(m=>!ids.includes(m.ID)); ids.forEach(id=>p.push({op:"del",id})); F.unir=null; }
+  setPend(p);
   if(F.edit) toast("Actualizado: "+(o.Descripcion||t)+" "+mx2(o.Monto)); else { const oid=o.ID; toastAct("Guardado: "+(o.Descripcion||t)+" "+mx2(o.Monto),"Deshacer",()=>deshacerMovs([oid])); }
   flush();
   if(again){ F.ticket=null; pintarTicket(); $("#fMonto").value=""; $("#fDesc").value=""; $("#fNota").value=""; $("#fKm").value=""; $("#fLt").value=""; $("#fChedG").value=""; $("#fChedU").value=""; F.chedMan=false; e.textContent=""; F.edit=null; tipo(t,true); $("#fMonto").focus(); }
@@ -4891,7 +4897,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.01-160";
+const APP_BUILD="2027.01.01-161";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
