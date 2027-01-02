@@ -1706,8 +1706,10 @@ function saldosCuentas(){
   S.d.cuentas.forEach(c=>{ const v=+c.SaldoInicial||0; b[c.Cuenta] = (c.Tipo==="Crédito"||c.Tipo==="Departamental")? -Math.abs(v) : v; });
   for(const m of S.movs){ for(const [k,v] of effects(m)){ const c=S.cta[k]; if(!c) continue; if(c.FechaSaldo && m.Fecha<=c.FechaSaldo) continue; b[k]+=v; } }
   if(S.cta[MONE]) b[MONE]=monSaldo();
+  if(ahFusion()) b[AHORRO]=0;   // su dinero se cuenta dentro de "Efectivo guardado"
   return b;
 }
+function ahFusion(){ return !!(S.cta&&S.cta[AHORRO]) && !!efGuard(); }
 // Compras a meses: una mensualidad cuenta como pagada cuando registras un pago a esa tarjeta en su mes (desde la compra).
 // Fechas de cada mensualidad: mes siguiente a la compra, mismo día.
 function msiFechas(x){ const meses=+x.Meses||1, b=String(x.PrimerPago||"").slice(0,10); if(!b) return [];
@@ -1736,23 +1738,25 @@ function saldosInversion(){
     const snaps=S.d.saldosInv.map((s,k)=>[s,k]).filter(([s])=>s.Instrumento===i.Instrumento).sort((a,b)=>a[0].Fecha<b[0].Fecha?-1:a[0].Fecha>b[0].Fecha?1:a[1]-b[1]).map(x=>x[0]);
     const last=snaps[snaps.length-1];
     const desde=last?last.Fecha:"0000";
-    let s=last?+last.Saldo:0, flujo=0;
+    const esEG = i===efGuard(), fus=esEG&&ahFusion();
+    /* fotos de Efectivo guardado que se guardaron sin la parte de la cuenta Ahorro ("· cuenta Ahorro 250"): se les regresa esa parte */
+    let s=last? +last.Saldo + (fus? +((String(last.Nota||"").match(/cuenta Ahorro (-?[\d.]+)/)||[])[1]||0) : 0) : 0, flujo=0;
     const incluyeDia = last && !/app/i.test(String(last.Nota||""));
     /* Mismo día que el saldo real: si la foto trae hora (t=…), solo cuentan los movimientos registrados DESPUÉS de capturarla
        (ej. capturas el saldo de Nu en la mañana y luego retiras: el retiro sí se descuenta) */
     const tS = last ? +((String(last.Nota||"").match(/t=(\d{12,})/)||[])[1]||0) : 0;
     const yaEnFoto = m => m.Fecha<desde || (m.Fecha===desde && (tS? !(movT(m)>tS) : incluyeDia? false : (m.MovInversion==="Rendimiento")));
-    const esEG = i===efGuard();
-    S.movs.forEach(m=>{ if(m.Tipo==="Pago tarjeta"&&m.Instrumento===i.Instrumento&&!m.Cuenta){ if(yaEnFoto(m)) return; s-=m.Monto; flujo-=m.Monto; return; }
+    S.movs.forEach(m=>{ if(fus&&m.Tipo==="Inversión"&&m.Instrumento===i.Instrumento&&m.Cuenta===AHORRO) return;   // entre la cuenta Ahorro y Efectivo guardado: es el mismo dinero
+      if(m.Tipo==="Pago tarjeta"&&m.Instrumento===i.Instrumento&&!m.Cuenta){ if(yaEnFoto(m)) return; s-=m.Monto; flujo-=m.Monto; return; }
       if(esEG && gastoDeGuardado(m)){ if(yaEnFoto(m)) return; s-=m.Monto; flujo-=m.Monto; return; }
       if(m.Tipo==="Transferencia"&&(m.Cuenta===INV_PRE+i.Instrumento||m.CuentaDestino===INV_PRE+i.Instrumento)){ if(yaEnFoto(m)) return; const v=m.Cuenta===INV_PRE+i.Instrumento? -m.Monto : m.Monto; s+=v; flujo+=v; return; }
       /* Dinero que entra o sale de "Efectivo guardado" (cuenta Ahorro) desde otras inversiones o cuentas: p. ej. retiro de Nu → Efectivo guardado */
-      if(esEG && !S.cta[AHORRO] && m.Instrumento!==i.Instrumento && m.Tipo!=="Gasto"){ const v=effects(m).filter(e=>e[0]===AHORRO).reduce((a,e)=>a+e[1],0);
+      if(esEG && (!S.cta[AHORRO]||fus) && m.Instrumento!==i.Instrumento && m.Tipo!=="Gasto"){ const v=effects(m).filter(e=>e[0]===AHORRO).reduce((a,e)=>a+e[1],0);
         if(v){ if(yaEnFoto(m)) return; s+=v; flujo+=v; return; } }
       const dir=m.Tipo==="Ingreso"&&esInvDirecto(m); if((m.Tipo!=="Inversión"&&!dir)||m.Instrumento!==i.Instrumento||yaEnFoto(m)) return;
       if(m.Tipo==="Inversión"&&/Automático por ingreso/.test(m.Nota||"")) return; const v=m.MovInversion==="Retiro"?-m.Monto:m.Monto; s+=v; flujo+=v; });
     // Efectivo guardado = efectivo de la inversión + lo que hay en la cuenta "Ahorro" (retiros de Nu, etc.): el mismo total que en Tarjetas y cuentas
-    let ctaAh=0; if(esEG && S.cta[AHORRO]){ ctaAh=Math.round((saldosCuentas()[AHORRO]||0)*100)/100; s+=ctaAh; }
+    let ctaAh=0; if(esEG && S.cta[AHORRO] && !fus){ ctaAh=Math.round((saldosCuentas()[AHORRO]||0)*100)/100; s+=ctaAh; }
     out[i.Instrumento]={i, saldo:s, foto:last, flujo, snaps, ctaAh};
   }
   return out;
@@ -2971,7 +2975,7 @@ function tipo(t, keep){
 const INS_COL=[[/stori/i,"#7b4dff","#3b1aa8"],[/finsus/i,"#13a5c9","#0a5a73"],[/klar/i,"#3a3d4a","#111219"],[/mercado/i,"#1fb5ea","#0a6c95"],[/^nu\b/i,"#9b3df0","#4b0d8c"],[/didi/i,"#ff7a29","#b53f00"],[/ual[aá]/i,"#3a6bff","#1838a8"],[/banamex/i,"#d4243a","#7a0f1f"],[/efectivo/i,"#3fae7c","#1b6b49"],[/cetes/i,"#2a9d8f","#145a52"],[/gbm/i,"#264653","#0e1f26"]];
 function insCol(n,i){ for(const [re,a,b] of INS_COL) if(re.test(n)) return [a,b]; return cpCol(n,i); }
 const CP_COL=[[/banamex/i,"#d4243a","#7a0f1f"],[/^nu\b/i,"#9b3df0","#4b0d8c"],[/klar/i,"#3a3d4a","#111219"],[/liverpool|f[aá]bricas/i,"#ee3a9a","#8e0f57"],
- [/palacio/i,"#5b5548","#1d1a14"],[/sears/i,"#1f7fd1","#0b3f73"],[/vales/i,"#27a86a","#0d5c37"],[/tenate/i,"#f08a24","#9a4a05"],[/^ahorro$/i,"#d9467a","#7d1740"],[/finsus|klar|nu\b|stori|didi|ual[aá]|mercado|cetes|gbm|supertasas|kubo/i,"#3b82c4","#173f6b"],[/fondo/i,"#e0a43a","#8a5a0c"],[/efectivo/i,"#3fae7c","#1b6b49"]];
+ [/palacio/i,"#5b5548","#1d1a14"],[/sears/i,"#1f7fd1","#0b3f73"],[/vales/i,"#27a86a","#0d5c37"],[/tenate/i,"#f08a24","#9a4a05"],[/^ahorro$|efectivo guardado/i,"#d9467a","#7d1740"],[/finsus|klar|nu\b|stori|didi|ual[aá]|mercado|cetes|gbm|supertasas|kubo/i,"#3b82c4","#173f6b"],[/fondo/i,"#e0a43a","#8a5a0c"],[/efectivo/i,"#3fae7c","#1b6b49"]];
 /* ===== Logos oficiales: se usa el ícono que publica el propio sitio de cada institución ===== */
 const MARCAS=[[/^nu\b|\bnu\s|nubank/i,"nu.com.mx"],[/stor[iy]/i,"storicard.com"],[/klar/i,"klar.mx"],[/finsus/i,"finsus.mx"],[/mercado\s*pago|^mercado/i,"mercadopago.com.mx"],
  [/didi/i,"didiglobal.com|didi-food.com|web.didiglobal.com|didi.com.mx"],[/ual[aá]/i,"uala.mx"],[/banamex|citi/i,"banamex.com|www.banamex.com|citibanamex.com"],[/cetes/i,"cetesdirecto.com"],[/gbm/i,"gbm.com"],[/liverpool/i,"liverpool.com.mx"],
@@ -3129,9 +3133,9 @@ function ddSheet(title, search, body, onPick, trig){
   $("#pkScrim").classList.add("on"); requestAnimationFrame(()=>pk.classList.add("on"));
 }
 /* ===== Textos claros para cuentas ===== */
-const TIPO_TXT={"Monedero":"Lo que tienes en tu monedero Chedraui","Ahorro":"Efectivo sin invertir","Inversión":"Va directo a tu inversión","Tenate":"Ingresos de El Tenate (quedan aquí hasta que los inviertas)","Efectivo":"Dinero en efectivo","Débito":"Tarjeta de débito","Crédito":"Tarjeta de crédito","Departamental":"Tarjeta de tienda","Vales":"Tarjeta de vales","Fondo":"Fondo de ahorro"};
+const TIPO_TXT={"Monedero":"Lo que tienes en tu monedero Chedraui","Ahorro":"Efectivo sin invertir","Inversión":"Va directo a tu inversión","Tenate":"Ingresos de El Tenate (quedan aquí hasta que los inviertas)","Efectivo":"💵 En tu cartera · para gastar","Débito":"Tarjeta de débito","Crédito":"Tarjeta de crédito","Departamental":"Tarjeta de tienda","Vales":"Tarjeta de vales","Fondo":"Fondo de ahorro"};
 function valesSaldo(){ return S.movs.filter(m=>(m.Tipo==="Ingreso"&&m.Fuente===VALES)||pagoVales(m)).reduce((s,m)=>s+(m.Tipo==="Ingreso"?m.Monto:-m.Monto),0); }
-function ctaSub(n,t){ if(t==="Monedero") return "Saldo en monedero "+mx2(monSaldo(F.edit&&F.edit.ID)); if(t==="Tenate") return "Ingresos de El Tenate · por invertir "+mx2(Math.max(0,saldosCuentas()[n]||0)); if(t==="Ahorro") return "Efectivo sin invertir · saldo "+mx2(saldoAhorroCta()); if(t==="Inversión"){ const x=(typeof saldosInversion==="function"? saldosInversion() : {})[String(n).replace(INV_PRE,"")]; return "Inversión · saldo "+mx(x? x.saldo : 0); } return t==="Tenate" ? "Saldo "+mx2(saldosCuentas()[n]||0) : t==="Vales" ? "Saldo en vales "+mx2(valesSaldo()) : (TIPO_TXT[t]||t||""); }
+function ctaSub(n,t){ if(t==="Monedero") return "Saldo en monedero "+mx2(monSaldo(F.edit&&F.edit.ID)); if(t==="Tenate") return "Ingresos de El Tenate · por invertir "+mx2(Math.max(0,saldosCuentas()[n]||0)); if(t==="Ahorro") return "🐷 Guardado, no es para gastar · "+mx2(saldoAhorroCta()); if(t==="Inversión"){ const x=(typeof saldosInversion==="function"? saldosInversion() : {})[String(n).replace(INV_PRE,"")]; return "Inversión · saldo "+mx(x? x.saldo : 0); } return t==="Tenate" ? "Saldo "+mx2(saldosCuentas()[n]||0) : t==="Vales" ? "Saldo en vales "+mx2(valesSaldo()) : (TIPO_TXT[t]||t||""); }
 function updVeh(){
   const isAuto=F.t==="Gasto"&&S.autoCats.has($("#fCat").value), txt=$("#fDesc").value+" "+$("#fSub").value;
   const gas=/gasolin|combustib|di[eé]sel|magna|premium/i.test(txt), serv=/servicio|afinaci|aceite|llanta|mantenim|verificaci|refacci|bater[ií]a|frenos/i.test(txt);
@@ -3439,7 +3443,7 @@ function renderCtaDet(el){
       <div class="big">${mx2(T)}</div>
       <div class="small" style="opacity:.85">${g.length} ${g.length===1?"compra":"compras"}${g.length? " · promedio "+mx(T/g.length):""}</div>
       ${colch.length? (()=>{ const ac=colch.reduce((a,c)=>a+(+c.ApoyoFondo||0),0); return `<div class="small" style="opacity:.95;margin-top:8px;border-top:1px solid rgb(255 255 255 / .25);padding-top:8px">🛟 Pasaste al presupuesto (colchón): <b>−${mx2(ac)}</b><br>Total que salió del fondo en el periodo: <b>${mx2(T+ac)}</b></div>`; })() : ""}
-      ${insDet.length? `<div class="small priv" style="opacity:.95;margin-top:8px;border-top:1px solid rgb(255 255 255 / .25);padding-top:8px">💵 Saldo hoy${S.cta[n]&&n!==insDet[0]? " (cuenta "+mx2(saldosCuentas()[n]||0)+" + guardado "+mx2(salIns-ahIn)+")" : ""}${S.cta[n]&&n!==insDet[0]&&Math.abs(saldosCuentas()[n]||0)>=0.005? ` <button type="button" id="cdOrigen" style="background:rgb(255 255 255 / .2);color:#fff;border:0;border-radius:99px;padding:2px 10px;font:inherit;font-size:12px">🔎 ¿de dónde sale?</button>`:""}: <b>${mx2((S.cta[n]&&!efIns.includes(n)&&!ahIn? (saldosCuentas()[n]||0) : 0)+salIns)}</b></div>`:""}</div>
+      ${insDet.length? `<div class="small priv" style="opacity:.95;margin-top:8px;border-top:1px solid rgb(255 255 255 / .25);padding-top:8px">💵 Saldo hoy${S.cta[n]&&n!==insDet[0]&&Math.abs(saldosCuentas()[n]||0)>=0.005? " (cuenta "+mx2(saldosCuentas()[n]||0)+" + guardado "+mx2(salIns-ahIn)+")" : ""}${S.cta[n]&&n!==insDet[0]&&Math.abs(saldosCuentas()[n]||0)>=0.005? ` <button type="button" id="cdOrigen" style="background:rgb(255 255 255 / .2);color:#fff;border:0;border-radius:99px;padding:2px 10px;font:inherit;font-size:12px">🔎 ¿de dónde sale?</button>`:""}: <b>${mx2((S.cta[n]&&!efIns.includes(n)&&!ahIn? (saldosCuentas()[n]||0) : 0)+salIns)}</b></div>`:""}</div>
     <div class="filt">${pnHTML("cdPn",PN,esTC?c:null)}</div>
     ${edoTC}${cuadreTC}
     ${g.length? `<div class="card"><h2>¿En qué se fue?</h2>${barsHTML(porCat,T,null,setDrill("cd-cat",g,n+" · "+lab))}</div>
@@ -4963,7 +4967,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.02-177";
+const APP_BUILD="2027.01.02-178";
 let verAviso=false;
 /* Aviso con botón: hay una versión nueva mientras usas la app. Tú decides cuándo actualizar. */
 function avisoNuevaVersion(nueva){ if($("#nvBan")) return; const d=document.createElement("div"); d.id="nvBan";
