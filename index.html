@@ -1616,6 +1616,15 @@ function hojaKPI(titulo, sub, total, cls, cuerpo){
   box.addEventListener("click",ev=>{ if(ev.target===box) box.remove(); });
   $$("[data-id]",box).forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); const m=S.byId[b.dataset.id]; if(m) openForm(m); });
 }
+/* De dónde sale el saldo de una cuenta: saldo inicial de la hoja CUENTAS + cada movimiento que la toca */
+function hojaOrigenCta(n){ const c=S.cta[n]||{}, si=+c.SaldoInicial||0, fs=c.FechaSaldo||"", L=[];
+  S.movs.forEach(m=>{ if(fs&&m.Fecha<=fs) return; effects(m).forEach(([k,v])=>{ if(k===n&&Math.abs(v)>=0.005) L.push({m,v}); }); });
+  L.sort((a,b)=>a.m.Fecha<b.m.Fecha?1:-1); const T=si+L.reduce((a,x)=>a+x.v,0), lab=n===AHORRO? "Efectivo guardado · cuenta Ahorro" : n;
+  hojaKPI("🔎 ¿De dónde sale?", lab, T, T<0?"neg":"", `
+    <div class="card priv"><div class="between"><span><b>Saldo inicial</b><div class="small muted">Hoja CUENTAS, renglón «${esc(n)}»${fs? " · al "+sDate(fs)+" "+fs.slice(0,4) : ""}</div></span><b>${mx2(si)}</b></div>
+      ${L.length? `<div class="small muted" style="margin-top:6px">+ ${L.length} movimiento${L.length===1?"":"s"} registrado${L.length===1?"":"s"} con esta cuenta${fs? " después del "+sDate(fs):""}:</div>` : `<div class="small muted" style="margin-top:6px">No hay movimientos registrados con esta cuenta${fs? " después del "+sDate(fs):""}: todo el saldo viene del renglón de la hoja CUENTAS.</div>`}</div>
+    ${L.length? `<div class="card" style="padding:4px 12px"><div class="list">${L.map(x=>itemHTML(x.m,true).replace(/<span class="amt[^"]*"[^>]*>[\s\S]*?<\/span>(?=\s*<\/button>)/, `<span class="amt ${x.v<0?"neg":"pos"} priv">${x.v<0?"−":"+"}${mx2(Math.abs(x.v))}</span>`)).join("")}</div></div>` : ""}
+    ${n===AHORRO? `<div class="small muted" style="margin:4px 2px">La cuenta Ahorro y la inversión «Efectivo guardado» son el mismo dinero: la app las suma en «Efectivo guardado». Si esos ${mx2(T)} no existen, corrige el Saldo inicial de «${esc(n)}» en la hoja CUENTAS (ponlo en 0) o el movimiento que no corresponda.</div>` : ""}`); }
 function hojaGastadoCat(c){
   const x=catRes(c), g=[...x.gas].sort((a,b)=>a.Fecha<b.Fecha?1:-1), lab="Catorcena "+c.Num+" · "+sDate(c.Inicio)+" – "+sDate(c.Fin);
   const li=(l,v,n)=>v? `<div class="between"><span class="muted">${l}${n?` <span class="small">${n}</span>`:""}</span><b class="priv">${mx2(v)}</b></div>`:"";
@@ -3430,7 +3439,7 @@ function renderCtaDet(el){
       <div class="big">${mx2(T)}</div>
       <div class="small" style="opacity:.85">${g.length} ${g.length===1?"compra":"compras"}${g.length? " · promedio "+mx(T/g.length):""}</div>
       ${colch.length? (()=>{ const ac=colch.reduce((a,c)=>a+(+c.ApoyoFondo||0),0); return `<div class="small" style="opacity:.95;margin-top:8px;border-top:1px solid rgb(255 255 255 / .25);padding-top:8px">🛟 Pasaste al presupuesto (colchón): <b>−${mx2(ac)}</b><br>Total que salió del fondo en el periodo: <b>${mx2(T+ac)}</b></div>`; })() : ""}
-      ${insDet.length? `<div class="small priv" style="opacity:.95;margin-top:8px;border-top:1px solid rgb(255 255 255 / .25);padding-top:8px">💵 Saldo hoy${S.cta[n]&&n!==insDet[0]? " (cuenta "+mx2(saldosCuentas()[n]||0)+" + guardado "+mx2(salIns-ahIn)+")" : ""}: <b>${mx2((S.cta[n]&&!efIns.includes(n)&&!ahIn? (saldosCuentas()[n]||0) : 0)+salIns)}</b></div>`:""}</div>
+      ${insDet.length? `<div class="small priv" style="opacity:.95;margin-top:8px;border-top:1px solid rgb(255 255 255 / .25);padding-top:8px">💵 Saldo hoy${S.cta[n]&&n!==insDet[0]? " (cuenta "+mx2(saldosCuentas()[n]||0)+" + guardado "+mx2(salIns-ahIn)+")" : ""}${S.cta[n]&&n!==insDet[0]&&Math.abs(saldosCuentas()[n]||0)>=0.005? ` <button type="button" id="cdOrigen" style="background:rgb(255 255 255 / .2);color:#fff;border:0;border-radius:99px;padding:2px 10px;font:inherit;font-size:12px">🔎 ¿de dónde sale?</button>`:""}: <b>${mx2((S.cta[n]&&!efIns.includes(n)&&!ahIn? (saldosCuentas()[n]||0) : 0)+salIns)}</b></div>`:""}</div>
     <div class="filt">${pnHTML("cdPn",PN,esTC?c:null)}</div>
     ${edoTC}${cuadreTC}
     ${g.length? `<div class="card"><h2>¿En qué se fue?</h2>${barsHTML(porCat,T,null,setDrill("cd-cat",g,n+" · "+lab))}</div>
@@ -3438,7 +3447,7 @@ function renderCtaDet(el){
     ${ent.length||sal.length? `<div class="card"><div class="between"><h2>${t==="Crédito"||t==="Departamental"?"Pagos a la tarjeta":"Entradas y salidas"}</h2><span class="small priv"><b class="pos">+${mx(sum(ent))}</b> · <b class="neg">−${mx(sum(sal))}</b></span></div>${[...ent,...sal].sort((x,y)=>x.Fecha<y.Fecha?1:-1).map(m=>itemHTML(m,true)).join("")}</div>` : insDet.length? `<div class="card"><div class="empty">No hay entradas ni salidas en este periodo. Cambia el filtro para ver otras fechas.</div></div>`:""}
     ${g.length? `<div class="card"><h2>Todas las compras</h2><div class="list">${g.map(m=>itemHTML(m,true)).join("")}</div></div>`:""}
     <div class="actions">${t==="Crédito"||t==="Departamental"? `<button class="btn" data-pagar="${esc(n)}">Registrar pago</button>`:""}${S.cta[n]? `<button class="btn primary" id="cdAdd">＋ Gasto con ${esc(n===AHORRO?"Efectivo guardado":n)}</button>`:""}</div>`;
-  pnBind(el,"cdPn",PN,renderSub);
+  pnBind(el,"cdPn",PN,renderSub); { const ob=$("#cdOrigen",el); if(ob) ob.onclick=()=>hojaOrigenCta(n); }
   { const bc=$("#cdCashback",el); if(bc) bc.onclick=()=>cashbackForm(n); }
   $$("[data-oc]",el).forEach(x=>x.onclick=()=>{ const m=S.movs.find(k=>k.ID===x.dataset.oc); if(m) openForm(m); });
   { const cb=$("#cdCorteB",el); if(cb){ cb.onclick=()=>$("#cdCorteF",el).classList.toggle("hide");
@@ -4954,7 +4963,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.02-173";
+const APP_BUILD="2027.01.02-174";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
