@@ -1471,7 +1471,7 @@ function itemHTML(m, conFecha){
   const sub = m.Tipo==="Gasto" ? [m.CubreFondo==="Sí"&&m.Cuenta!==FONDO? "🛟 Fondo":"", m.Categoria, m.Vehiculo, m.Cuenta, +m.Propina>0? "🤝 propina "+mx(+m.Propina):""].filter(Boolean).join(" · ")
     : m.Tipo==="Ingreso" ? [m.Fuente, m.CuentaDestino].filter(Boolean).join(" → ")+(+m.Envio>0? " · 🚚 envío "+mx(+m.Envio):"")+(esTenate(m.Fuente)&&(tenParts(m).app||tenParts(m).prop)? " · "+tenLabel(m):"")
     : m.Tipo==="Inversión" ? [m.MovInversion, m.Instrumento].filter(Boolean).join(" · ")
-    : [m.Cuenta||(m.Instrumento? "📈 "+m.Instrumento:""), m.CuentaDestino].filter(Boolean).join(" → ");
+    : [m.Cuenta||(m.Instrumento? "📈 "+m.Instrumento:""), m.CuentaDestino].filter(Boolean).map(x=>String(x).startsWith(INV_PRE)? "📈 "+String(x).slice(INV_PRE.length) : x).join(" → ");
   const cls = m.Tipo==="Gasto"?"neg": m.Tipo==="Ingreso"?"pos":"";
   const fechaTxt = conFecha ? `<b style="color:var(--ink);font-weight:600">${sDate(m.Fecha)} ${m.Fecha.slice(2,4)}</b>${sub? " · ":""}` : "";
   const pend = S.pendSet && S.pendSet.has(m.ID);
@@ -2317,7 +2317,7 @@ function renderSub(){
     S.ctF=S.ctF||{per:"cat",tipo:"Todas"}; const F2=S.ctF; F2.pn=F2.pn||{u:"cat",off:0};
     const R=pnRango(F2.pn), [pa,pb]=R, pl=({dia:"el ",cat:"en la ",mes:"en ",anio:"en ",todo:""}[F2.pn.u]||"")+(F2.pn.u==="todo"? "en total" : F2.pn.u==="dia"? R[2].toLowerCase() : R[2].replace("Catorcena","catorcena"));
     const msiPend={}; S.d.msi.forEach(x=>{ const e=msiEstado(x); if(e.restan>0) msiPend[x.Cuenta]=(msiPend[x.Cuenta]||0)+e.pend; });
-    const b=saldosCuentas(), fondoD=ahorrosAnio(+S.hoy.slice(0,4)).fondo;
+    const yHoyF=+S.hoy.slice(0,4), fondoY=F2.pn.u==="todo"? yHoyF : Math.min(yHoyF,+pb.slice(0,4)), b=saldosCuentas(), fondoD=ahorrosAnio(fondoY).fondo, fondoPrev= fondoY===yHoyF? ahorrosAnio(yHoyF-1).fondo : 0;
     const grupos=[["Tarjetas de crédito",["Crédito"],"💳 Crédito"],["Tarjetas de tienda",["Departamental"],"🛍️ Tienda"],["Débito y efectivo",["Débito","Efectivo"],"🏦 Débito y efectivo"],["Ahorro",["Ahorro"],"🐷 Ahorro"],["El Tenate",["Tenate"],"🚚 Tenate"],["Vales, monedero y fondo",["Vales","Monedero","Fondo"],"🧺 Vales y fondo"]];
     const prox=d=>{ d=+d; if(!d) return ""; const [y,m,dd]=S.hoy.split("-").map(Number); let Y=y,M=m; if(dd>d){ M++; if(M>12){M=1;Y++;} } const last=new Date(Y,M,0).getDate(); return sDate(`${Y}-${String(M).padStart(2,"0")}-${String(Math.min(d,last)).padStart(2,"0")}`); };
     // Efectivo: lo que contaste en tu último arqueo ± lo registrado después (igual que en "¿Dónde está mi dinero?")
@@ -2351,7 +2351,7 @@ function renderSub(){
                   <div class="between small"><span class="muted">${d>0? "➕ Tu arqueo tiene de más" : "➖ A tu arqueo le falta"} <span style="font-size:11px">(efectivo sin registrar)</span></span><b class="${d>0?"pos":"neg"}">${d>0?"+":"−"}${mx2(Math.abs(d))}</b></div>
                   <button type="button" class="btn sm" style="margin-top:4px" onclick="openSub('dinero')">🔎 Revisar diferencia</button>`; })() : ""}
                 <details class="pg-det" style="margin-top:6px"><summary class="small" style="cursor:pointer;font-weight:700;color:var(--primary)">🔎 Ver de dónde sale</summary>${paraGastarDesglose(PGc)}<button type="button" class="btn sm" style="margin-top:6px" onclick="openSub('dinero')">🗺️ Ver cómo se reparte en ¿Dónde está mi dinero?</button></details></div>`
-          : `<div class="priv"><small>${t==="Fondo"?"Disponible en el fondo":"Saldo hoy"}</small><b class="${s0<0?"neg":""}">${mx2(s0)}</b></div><div><small>Gastado ${esc(pl.toLowerCase())}</small><b>${mx(gp)}</b></div>`;
+          : `<div class="priv"><small>${t==="Fondo"?"Fondo de ahorro "+fondoY+(fondoY<yHoyF?" (al cierre)":""):"Saldo hoy"}</small><b class="${s0<0?"neg":""}">${mx2(s0)}</b>${t==="Fondo"&&fondoY===yHoyF&&fondoPrev>0.005? `<div class="small muted">${yHoyF-1} cerró con ${mx2(fondoPrev)}</div>`:""}</div><div><small>Gastado ${esc(pl.toLowerCase())}</small><b>${mx(gp)}</b></div>`;
         const util = cr&&lim? `<div class="track"><div class="fill ${deuda>lim*.85?"over":deuda>lim*.6?"warn":""}" style="width:${Math.min(100,deuda/lim*100)}%"></div></div>`:"";
         const tpc= cr? cicloTC(c) : null;
         const fechas = (tpc? `<div class="small" style="margin:4px 0"><b class="${tpc.pago!=null&&tpc.pago<0.5?"pos":"neg"}">${esc(txtPagoTC(c))}</b>${tpc.pago!=null&&deuda-tpc.pago>=1? `<div class="small muted">El resto (${mx2(deuda-tpc.pago)}) es de compras después del corte o meses sin intereses por venir.</div>`:""}</div>`:"")+(cr&&(c.DiaCorte||c.DiaPago)? `<div class="small muted">${c.DiaCorte? "✂️ Corte "+prox(c.DiaCorte):""}${c.DiaCorte&&c.DiaPago?" · ":""}${c.DiaPago? "📅 Pagar antes del "+prox(c.DiaPago):""}</div>`:"");
@@ -2909,6 +2909,7 @@ function tipo(t, keep){
   let dst = $("#fDst").value || F.dst;
   if(t==="Ingreso" && !dst){ const fu=$("#fFuente").value; dst = /vales/i.test(fu)? "Vales de despensa" : /tenate/i.test(fu)? CAJA_T : (S.d.cuentas.find(c=>c.Tipo==="Débito")||{}).Cuenta; }
   $("#fDst").innerHTML = (t==="Ingreso"&&!LK.dst? ingCtaOpts(dst) : ctaOpts(t==="Pago tarjeta"? ["Crédito","Departamental"] : null, LK.dst||dst, LK.dst)) + (t==="Ingreso"&&!LK.dst? insOpts(F.edit&&F.edit.Instrumento&&!F.edit.CuentaDestino? INV_PRE+F.edit.Instrumento : dst) : t==="Transferencia"&&!LK.dst? insOpts(dst) : "");
+  if((t==="Transferencia"||t==="Ingreso")&&efGuard()) unirGuardado(t);
   renderPicks();
   $("#dlSub").innerHTML = (S.cats[$("#fCat").value]||[]).map(s=>`<option value="${esc(s)}">`).join("");
   $("#fVeh").innerHTML = (LK.veh?[LK.veh]:S.vehs).map(v=>`<button type="button" class="chip ${F.veh===v?"on":""}" data-v="${esc(v)}">${esc(v)}</button>`).join("");
@@ -3361,9 +3362,10 @@ function renderCtaDet(el){
   // efectivo guardado como inversión (tipo Efectivo): se muestra junto con la cuenta Ahorro, o solo si se abrió directo
   const efIns=(S.d.instrumentos||[]).filter(i=>i.Tipo==="Efectivo").map(i=>i.Instrumento), insDet= efIns.includes(n)? [n] : n===AHORRO? efIns : [];
   const enP=m=>m.Fecha>=a&&m.Fecha<=b, deIns=m=>insDet.includes(m.Instrumento);
-  const ent=S.movs.filter(m=>enP(m)&&( ((m.Tipo==="Pago tarjeta"||m.Tipo==="Transferencia"||m.Tipo==="Ingreso")&&(m.CuentaDestino===n||(t==="Vales"&&m.Tipo==="Ingreso"&&m.Fuente===VALES)))
+  const trI=(m,k)=>m.Tipo==="Transferencia"&&insDet.some(x=>m[k]===INV_PRE+x);
+  const ent=S.movs.filter(m=>enP(m)&&( trI(m,"CuentaDestino") || ((m.Tipo==="Pago tarjeta"||m.Tipo==="Transferencia"||m.Tipo==="Ingreso")&&(m.CuentaDestino===n||(t==="Vales"&&m.Tipo==="Ingreso"&&m.Fuente===VALES)))
       || (m.Tipo==="Inversión"&&m.CuentaDestino===n) || (m.Tipo==="Inversión"&&m.Cuenta===n&&m.MovInversion==="Retiro"&&!deIns(m)) || (deIns(m)&&(m.Tipo==="Ingreso"||(m.Tipo==="Inversión"&&m.MovInversion!=="Retiro"))) ));
-  const sal=S.movs.filter(m=>enP(m)&&( ((m.Tipo==="Pago tarjeta"||m.Tipo==="Transferencia")&&m.Cuenta===n) || (m.Tipo==="Inversión"&&m.Cuenta===n&&m.MovInversion!=="Retiro"&&!deIns(m)) || (deIns(m)&&m.Tipo==="Inversión"&&m.MovInversion==="Retiro") ));
+  const sal=S.movs.filter(m=>enP(m)&&( trI(m,"Cuenta") || ((m.Tipo==="Pago tarjeta"||m.Tipo==="Transferencia")&&m.Cuenta===n) || (m.Tipo==="Inversión"&&m.Cuenta===n&&m.MovInversion!=="Retiro"&&!deIns(m)) || (deIns(m)&&m.Tipo==="Inversión"&&m.MovInversion==="Retiro") ));
   const siD=insDet.length? saldosInversion() : null, salIns=insDet.reduce((s,k)=>s+((siD[k]||{}).saldo||0),0), ahIn=insDet.reduce((s,k)=>s+((siD[k]||{}).ctaAh||0),0);
   const porCat=group(g,"Categoria"), porDesc=group(g,m=>m.Descripcion||m.Subcategoria||"Sin concepto").slice(0,8);
   const pers=[...(cortes? [["corteAct","🧾 Estado de cuenta actual"],["corte","➡️ Después del corte"],["corteAnt","🗂️ Estado de cuenta anterior"]] : []),["cat","Catorcena"],["catAnt","Catorcena anterior"],["mes","Este mes"],["mesAnt","Mes anterior"],["anio","Este año"]].filter(([k])=>(cortes&&cortes[k])||perRango(k));
@@ -3964,6 +3966,13 @@ function igNomHTML(R,per){
 const INV_PRE="INV:";
 function ingTipos(){ const f=$("#fFuente").value; return ["Débito","Efectivo","Fondo",...(esTenate(f)?["Tenate"]:[]),...(f===VALES?["Vales"]:[])]; }
 function ingCtaOpts(sel){ const T=ingTipos(), c=S.cta[sel]; if(c&&!T.includes(c.Tipo)) T.push(c.Tipo); return ctaOpts(T,sel); }
+/* "Efectivo guardado" es uno solo: la cuenta Ahorro y la inversión tipo Efectivo se muestran como una opción (Efectivo sin invertir) */
+function unirGuardado(t){ const eg=INV_PRE+efGuard().Instrumento;
+  ["#fCta","#fDst"].forEach(q=>{ const sel=$(q); if(!sel) return; const oA=[...sel.options].find(o=>o.value===AHORRO||(!o.value&&o.textContent===AHORRO)), oI=[...sel.options].find(o=>o.value===eg);
+    if(!oI) return; const era=sel.value===AHORRO||sel.value===eg;
+    if(oA){ const n=document.createElement("option"); n.value=eg; n.textContent="Efectivo guardado"; oA.replaceWith(n); oI.remove(); if(era) n.selected=true; }
+    else { const g=document.createElement("optgroup"); g.label="Ahorro"; oI.textContent="Efectivo guardado"; const gi=oI.parentElement; g.appendChild(oI); sel.insertBefore(g,gi); if(era) oI.selected=true; }
+    [...sel.querySelectorAll("optgroup")].forEach(g=>{ if(!g.children.length) g.remove(); }); }); }
 function insOptsPago(sel){ const L=(S.ins||[]).filter(i=>i.Tipo!=="Efectivo"); if(!L.length) return ""; return `<optgroup label="Inversión">${L.map(i=>{ const v=INV_PRE+i.Instrumento; return `<option value="${esc(v)}"${v===sel?" selected":""}>${esc(i.Instrumento)}</option>`; }).join("")}</optgroup>`; }
 function auto0(o){ return !$("#fDesc").value.trim(); }
 function insOpts(sel){ if(!S.ins||!S.ins.length) return ""; return `<optgroup label="Inversión">${S.ins.map(i=>{ const v=INV_PRE+i.Instrumento; return `<option value="${esc(v)}"${v===sel?" selected":""}>${esc(i.Instrumento)}</option>`; }).join("")}</optgroup>`; }
@@ -4920,7 +4929,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.01-162";
+const APP_BUILD="2027.01.01-163";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
