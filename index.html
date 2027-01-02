@@ -4473,7 +4473,7 @@ function submit(again){
   if(F.edit){ ["Origen","ConceptoExcel","Registrado","Usuario"].forEach(k=>{ if(F.edit[k]!==undefined) o[k]=F.edit[k]; }); }
   if(t==="Gasto" && F.ticket && S.cta[o.Cuenta]?.Tipo==="Vales"){ o.Ticket=F.ticket; guardarTicketLocal(o); }
   { const f=faltaCuenta(o); if(f) return e.textContent=f; }
-  if(!F.edit && t==="Gasto" && !F.dupOk){ const dupl=S.movs.find(m=>m.Tipo==="Gasto"&&m.Fecha===o.Fecha&&Math.abs(m.Monto-o.Monto)<0.005&&norm(m.Descripcion)===norm(o.Descripcion)); if(dupl){ F.dupOk=true; return e.textContent="⚠️ Ya tienes este mismo gasto hoy ("+(o.Descripcion||"")+" "+mx2(o.Monto)+"). Si es otro, toca Guardar otra vez."; } }
+  if(!F.edit && t==="Gasto" && !F.dupOk){ const dupl=S.movs.find(m=>m.Tipo==="Gasto"&&m.Fecha===o.Fecha&&Math.abs(m.Monto-o.Monto)<0.005&&norm(m.Descripcion)===norm(o.Descripcion)&&norm(m.Vehiculo||"")===norm(o.Vehiculo||"")); if(dupl){ F.dupOk=true; return e.textContent="⚠️ Ya tienes este mismo gasto hoy ("+(o.Descripcion||"")+" "+mx2(o.Monto)+"). Si es otro, toca Guardar otra vez."; } }
   F.dupOk=false;
   // compras a meses: se refleja al momento en "Compras a meses" (la hoja MSI se sincroniza sola al guardar)
   try{ const me=+o.MesesMSI||0; S.d.msi=(S.d.msi||[]).filter(x=>x.MovID!==o.ID && !(F.edit && !x.MovID && x.Cuenta===F.edit.Cuenta && Math.abs(+x.Costo-F.edit.Monto)<0.01 && String(x.FechaCompra).slice(0,10)===F.edit.Fecha));
@@ -4647,7 +4647,7 @@ function avisos(){
   Object.entries(pr).filter(([k,v])=>v>0&&(gm[k]||0)>=v*.9).sort((a,b)=>(gm[b[0]]/b[1])-(gm[a[0]]/a[1])).slice(0,3).forEach(([k,v])=>{ const p=gm[k]/v;
     L.push({c:p>=1?"bad":"warn",ic:"🎯",t:`${k} va en ${Math.round(p*100)}% del presupuesto del mes`,s:`${mx(gm[k])} de ${mx(v)}`,a:"sub:pres"}); });
   const vie=Object.values(saldosInversion()).filter(r=>r.saldo>=1&&r.i.Tipo!=="Efectivo"&&(!r.foto||daysBetween(r.foto.Fecha,S.hoy)>30));
-  if(vie.length) L.push({c:"warn",ic:"🏦",t:`Actualiza el saldo real de ${vie.length} inversi${vie.length>1?"ones":"ón"}`,s:vie.slice(0,3).map(r=>r.i.Instrumento).join(", ")+(vie.length>3?"…":"")+" · hace más de 30 días",a:"sub:cuadre"});
+  if(false&&vie.length) L.push({c:"warn",ic:"🏦",t:`Actualiza el saldo real de ${vie.length} inversi${vie.length>1?"ones":"ón"}`,s:vie.slice(0,3).map(r=>r.i.Instrumento).join(", ")+(vie.length>3?"…":"")+" · hace más de 30 días",a:"sub:cuadre"});
   plzActivas().forEach(p=>{ const d=plzFaltan(p); if(d<=7) L.push({c:d<0?"bad":"warn",ic:"⏳",t: d<0? `Venció tu inversión en ${p.Instrumento}` : d===0? `Hoy vence tu inversión en ${p.Instrumento}` : `Tu inversión en ${p.Instrumento} vence en ${d} día${d===1?"":"s"}`,
     s:`${mx2(p.Monto)} al ${p.Tasa}% · registra el rendimiento real y reinvierte`,a:"plz:"+p.ID}); });
   { const ct=b[CAJA_T]||0; if(S.cta[CAJA_T]&&ct>=1) L.push({c:"warn",ic:"🚚",t:`Tienes ${mx2(ct)} del Tenate sin invertir`,s:"Está en "+CAJA_T+". Pásalo a una inversión para que se refleje en su saldo.",a:"tenmov"}); }
@@ -4879,9 +4879,9 @@ function renderRevision(el){
   const y1=addMonth(S.hoy.slice(0,7),-12)+"-01", R=S.movs.filter(m=>m.Fecha>=y1);
   const sinCat=R.filter(m=>m.Tipo==="Gasto"&&!m.Categoria);
   const sinCta=R.filter(m=>m.Tipo==="Gasto"&&(!m.Cuenta||!S.cta[m.Cuenta]));
-  const vistos={}, dup=[]; R.filter(m=>m.Tipo==="Gasto").forEach(m=>{ const k=m.Fecha+"|"+m.Monto+"|"+norm(m.Descripcion); if(vistos[k]){ if(!dup.includes(vistos[k])) dup.push(vistos[k]); dup.push(m); } else vistos[k]=m; });
+  const vistos={}, dup=[]; R.filter(m=>m.Tipo==="Gasto").forEach(m=>{ const k=m.Fecha+"|"+m.Monto+"|"+norm(m.Descripcion)+"|"+norm(m.Vehiculo||""); if(vistos[k]){ if(!dup.includes(vistos[k])) dup.push(vistos[k]); dup.push(m); } else vistos[k]=m; });
   const cero=R.filter(m=>!(+m.Monto>0));
-  const pagos=R.filter(m=>m.Tipo==="Pago tarjeta"&&((!m.Cuenta&&!m.Instrumento)||!m.CuentaDestino));
+  const pagos=R.filter(m=>m.Tipo==="Pago tarjeta"&&!(typeof esCashback==="function"&&esCashback(m))&&((!m.Cuenta&&!m.Instrumento)||!m.CuentaDestino));
   const ingSin=R.filter(m=>m.Tipo==="Ingreso"&&!m.CuentaDestino&&!m.Instrumento);
   const dupT=[]; R.filter(m=>m.Tipo==="Transferencia"&&String(m.Cuenta).startsWith(INV_PRE)&&String(m.CuentaDestino).startsWith(INV_PRE)).forEach(t=>{ const a=t.Cuenta.slice(INV_PRE.length), d=t.CuentaDestino.slice(INV_PRE.length);
     const mismo=m=>m.Tipo==="Inversión"&&m.Fecha===t.Fecha&&Math.abs(m.Monto-t.Monto)<0.005, refA=m=>String(m.Cuenta||"").startsWith(INV_PRE)? m.Cuenta.slice(INV_PRE.length) : null;
@@ -4890,17 +4890,17 @@ function renderRevision(el){
     if(L.length){ if(!dupT.includes(t)) dupT.push(t); L.forEach(x=>{ if(!dupT.includes(x)) dupT.push(x); }); } });
   const vie=Object.values(saldosInversion()).filter(r=>r.saldo>=1&&r.i.Tipo!=="Efectivo"&&(!r.foto||daysBetween(r.foto.Fecha,S.hoy)>30));
   const sec=(ic,t,L,nota)=>`<div class="card"><div class="between"><h2>${ic} ${t}</h2><span class="${L.length?"neg":"pos"}" style="font-weight:800">${L.length? L.length : "✓"}</span></div>${L.length? `<div class="small muted">${nota}</div><div class="list">${L.slice(0,15).map(m=>itemHTML(m,true)).join("")}</div>${L.length>15? `<div class="small muted">y ${L.length-15} más…</div>`:""}` : '<div class="small muted">Todo bien.</div>'}</div>`;
-  const total=dupT.length+sinCat.length+sinCta.length+dup.length+cero.length+pagos.length+ingSin.length+vie.length;
+  const total=dupT.length+sinCat.length+sinCta.length+dup.length+cero.length+pagos.length+ingSin.length;
   el.innerHTML=`<div class="card hero"><div class="small muted">🩺 Revisión de los últimos 12 meses</div><div class="big">${total? total+" por revisar" : "Todo en orden ✓"}</div><div class="small muted">Toca un movimiento para corregirlo.</div></div>
     ${sec("🏷️","Gastos sin categoría",sinCat,"No se suman bien en Análisis ni en el presupuesto.")}
     ${(()=>{ const nT=S.movs.filter(m=>m.Tipo==="Gasto"&&(!m.Cuenta||!S.cta[m.Cuenta])).length; return nT? `<button class="btn primary" id="acBtn" style="width:100%">🪄 Asignar cuenta a ${nT} gastos sin cuenta (según tus últimos 3 meses)</button>` : ""; })()}
     ${sec("💳","Gastos sin cuenta",sinCta,"No se sabe con qué se pagaron, así que no descuentan de ninguna cuenta ni tarjeta. Ábrelos y elige con qué pagaste, o usa 🪄 para asignarlos todos.")}
     ${sec("🔁","Traspasos que podrían estar dos veces",dupT,"Hay un 🔁 Mover entre inversiones y, el mismo día y por el mismo monto, un retiro o una aportación de esas mismas inversiones. Si es el mismo dinero, se contó dos veces: deja el 🔁 Mover y elimina el retiro o la aportación que no dice de dónde salió o a dónde fue.")}
-    ${sec("👯","Posibles duplicados",dup,"Mismo día, mismo monto y mismo concepto. Si alguno sobra, ábrelo y elimínalo.")}
+    ${sec("👯","Posibles duplicados",dup,"Mismo día, mismo monto, mismo concepto y mismo auto. Si alguno sobra, ábrelo y elimínalo.")}
     ${sec("🔢","Movimientos en $0",cero,"Probablemente les falta el monto.")}
     ${sec("💳","Pagos de tarjeta incompletos",pagos,"Les falta la cuenta de origen o la tarjeta.")}
     ${sec("💼","Ingresos sin destino",ingSin,"No se sabe a qué cuenta o inversión entraron.")}
-    <div class="card"><div class="between"><h2>🏦 Saldos reales viejos</h2><span class="${vie.length?"neg":"pos"}" style="font-weight:800">${vie.length||"✓"}</span></div>${vie.length? vie.map(r=>`<div class="between small"><span>${esc(r.i.Instrumento)}</span><span class="muted">${r.foto? "último "+sDate(r.foto.Fecha)+" "+r.foto.Fecha.slice(0,4) : "nunca capturado"}</span></div>`).join("")+`<button class="btn sm" data-goto="cuadre" style="align-self:flex-start">⚖️ Ir al cuadre guiado</button>` : '<div class="small muted">Todo bien.</div>'}</div>`;
+    `;
   bindItems(el); $$("[data-goto]",el).forEach(x=>x.onclick=()=>openSub(x.dataset.goto)); { const ab=$("#acBtn",el); if(ab) ab.onclick=asignarCuentasSheet; }
 }
 
@@ -4954,7 +4954,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.02-171";
+const APP_BUILD="2027.01.02-173";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
