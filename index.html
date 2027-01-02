@@ -4963,17 +4963,22 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.02-176";
+const APP_BUILD="2027.01.02-177";
 let verAviso=false;
+/* Aviso con botón: hay una versión nueva mientras usas la app. Tú decides cuándo actualizar. */
+function avisoNuevaVersion(nueva){ if($("#nvBan")) return; const d=document.createElement("div"); d.id="nvBan";
+  d.style.cssText="position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 74px);z-index:66;background:var(--primary,#2f3a8f);color:#fff;border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:8px;box-shadow:0 8px 24px rgb(0 0 0 / .28);font-weight:600;font-size:14px";
+  d.innerHTML='<span style="flex:1">🆕 Hay una versión nueva de la app. ¿Quieres actualizar?</span><button type="button" data-a style="background:#fff;color:var(--primary,#2f3a8f);border:0;border-radius:99px;padding:7px 12px;font:inherit;font-weight:800">Actualizar</button><button type="button" data-l style="background:rgb(255 255 255 / .2);color:#fff;border:0;border-radius:99px;padding:7px 10px;font:inherit">Después</button>';
+  d.querySelector("[data-a]").onclick=()=>{ try{ sessionStorage.setItem("fc_upd",APP_BUILD+"→"+nueva); }catch(e){} try{ navigator.serviceWorker&&navigator.serviceWorker.getRegistration().then(r=>r&&r.update()); }catch(e){} setTimeout(()=>location.reload(),150); };
+  d.querySelector("[data-l]").onclick=()=>{ d.remove(); setTimeout(()=>{ verAviso=null; },10*60*1000); };
+  document.body.appendChild(d); }
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
   return fetch("./index.html?v="+Date.now(),{cache:"no-store"}).then(r=>r.ok? r.text():"").then(t=>{
     const m=t.match(/APP_BUILD="([^"]+)"/); if(!m||m[1]===APP_BUILD) return false;
     const sp=$("#splash"), rb=$("#reentrar"), enEntrar=!sp.classList.contains("hide")&&!sp.classList.contains("out")&&!!rb&&!rb.classList.contains("hide");
     if(auto||enEntrar){ try{ sessionStorage.setItem("fc_upd",APP_BUILD+"→"+m[1]); }catch(e){} try{ navigator.serviceWorker&&navigator.serviceWorker.getRegistration().then(r=>r&&r.update()); }catch(e){} setTimeout(()=>location.reload(),150); return true; }
-    const ocupado=$("#sheet").classList.contains("on")||!!document.querySelector(".zbox")||!!document.querySelector("#pk.on");
-    if(!ocupado){ try{ sessionStorage.setItem("fc_upd",APP_BUILD+"→"+m[1]); }catch(e){} try{ navigator.serviceWorker&&navigator.serviceWorker.getRegistration().then(r=>r&&r.update()); }catch(e){} setTimeout(()=>location.reload(),150); return true; }
-    if(!verAviso){ verAviso=true; toastAct("🆕 Hay una versión nueva de la app","Actualizar",()=>location.reload(),30000); }
+    if(verAviso!==m[1]){ verAviso=m[1]; avisoNuevaVersion(m[1]); }
     return true;
   }).catch(()=>false);
 }
@@ -4989,6 +4994,7 @@ setTimeout(()=>{ let u=""; try{ u=sessionStorage.getItem("fc_upd")||""; sessionS
       d.innerHTML='<span style="flex:1">✅ Tu app se actualizó a la versión más reciente</span><button type="button" style="background:rgb(255 255 255 / .22);color:#fff;border:0;border-radius:99px;padding:6px 12px;font:inherit">OK</button>';
       const fin=()=>{ try{ store("fc_build_aviso",null); }catch(e){} d.remove(); }; d.querySelector("button").onclick=fin; document.body.appendChild(d); setTimeout(fin,12000); },500); } }
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") checarVersion(false); });
+setInterval(()=>{ if(document.visibilityState==="visible") checarVersion(false); }, 2*60*1000);   // revisa cada 2 minutos mientras usas la app
 setInterval(()=>checarVersion(false),30*60*1000);
 
 (()=>{ const m=document.querySelector("main"); if(!m) return; let t=false; m.addEventListener("scroll",()=>{ if(t) return; t=true; requestAnimationFrame(()=>{ m.classList.toggle("scrolled", m.scrollTop>6); t=false; }); },{passive:true}); })();
