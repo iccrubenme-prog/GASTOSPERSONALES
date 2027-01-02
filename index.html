@@ -723,6 +723,7 @@ input[type=date]{min-width:0;max-width:100%}
 .pp-box{margin-top:8px;padding:8px 10px;border-radius:12px;background:var(--surface);display:flex;flex-direction:column;gap:3px}
 .ac-l{max-height:300px;overflow:auto}
 .cl-q{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--primary-soft);border-radius:12px;padding:8px 10px;margin-bottom:8px;font-size:12.5px}
+.mon-tot{margin-top:6px;padding:6px 8px;border-radius:10px;background:var(--primary-soft);font-size:12.5px}
 .mas-h{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 4px -4px}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}
 #toast .tb{background:none;border:0;color:#9fb0ff;font-weight:800;font-size:14px;padding:2px 4px;cursor:pointer}
@@ -3168,7 +3169,12 @@ function chedPaint(soloTxt){
   const falta= vales&&dentro&&M>0? Math.round((MON_REGLA.cada-(M%MON_REGLA.cada))*100)/100 : 0;
   const regla= !vales? "Solo las compras pagadas con vales generan monedero." : !dentro? `Fuera de promo (solo ${MON_REGLA.txt}): esta compra no genera monedero.` :
     `Promo activa (${sDate(wv&&wv.ini)}–${sDate(wv&&wv.fin)}): ${mx2(M)} con vales → ${mx2(g)} al monedero ($10 por cada $200)${falta&&falta<MON_REGLA.cada? ` · con ${mx2(falta)} más ganabas otros $10`:""}.`;
-  $("#fChedTxt").innerHTML = `${esc(regla)}${G!==g&&F.chedMan? ` <b>Lo ajustaste a ${mx2(G)}.</b>`:""}<br>Monedero: ${mx2(sa)} → <b>${mx2(Math.round((sa+G-U)*100)/100)}</b>${U? " · lo que pagaste con monedero va aparte del monto y no cuenta como gasto":""}`;
+  // Monto = lo que pagaste con la cuenta (vales, tarjeta…); el monedero va aparte. Total del ticket = Monto + monedero.
+  const tk=F.ticket&&+F.ticket.total||0, yaDentro= U>0 && M>0 && (tk? Math.abs(M-tk)<0.011 : M<=U+0.004);
+  $("#fChedTxt").innerHTML = `${esc(regla)}${G!==g&&F.chedMan? ` <b>Lo ajustaste a ${mx2(G)}.</b>`:""}<br>Monedero: ${mx2(sa)} → <b>${mx2(Math.round((sa+G-U)*100)/100)}</b>`
+    + (U? `<div class="mon-tot">🧾 Total de la compra <b>${mx2(M+U)}</b> = ${vales?"🧺 vales":"💳 "+esc(cta||"cuenta")} <b>${mx2(M)}</b> + 🟢 monedero <b>${mx2(U)}</b>${M? "" : " · no se descuenta nada de tu cuenta"}</div>`
+      + (yaDentro? `<button type="button" class="btn sm" id="fChedRest" style="margin-top:6px">➖ Los ${mx2(U)} del monedero ya están dentro del monto: dejar ${vales?"vales":"la cuenta"} en ${mx2(Math.max(0,M-U))}</button>` : "") : "");
+  const rb=$("#fChedRest"); if(rb) rb.onclick=()=>{ $("#fMonto").value=Math.round(Math.max(0,M-U)*100)/100; $("#fMonto").dispatchEvent(new Event("input",{bubbles:true})); chedPaint(true); };
 }
 function monForm(tipo, r){
   const T={Uso:["💳 Pagué con mi monedero","¿Cuánto usaste?","Descuenta del saldo. Si fue en una compra que registras, mejor captúralo en el gasto (Compra en Chedraui → Pagué con monedero)."],
@@ -4325,7 +4331,7 @@ function submit(again){
   const o = { ID: F.edit? F.edit.ID : uid(), Tipo:t, Fecha:v("#fFecha"), Monto:Math.round(parseFloat(v("#fMonto"))*100)/100, Descripcion:v("#fDesc"), Nota:v("#fNota"),
     Categoria:"", Subcategoria:"", Cuenta:"", CuentaDestino:"", Vehiculo:"", Km:"", Litros:"", Fuente:"", Instrumento:"", MovInversion:"", MesesMSI:"" };
   if(!o.Fecha) return e.textContent="Falta la fecha.";
-  if(!(o.Monto>0)) return e.textContent="Escribe un monto mayor a cero.";
+  if(!(o.Monto>0) && !(t==="Gasto" && $("#fChed").checked && (+$("#fChedU").value||0)>0 && o.Monto===0)) return e.textContent="Escribe un monto mayor a cero.";
   if(t==="Gasto"){
     o.Categoria=v("#fCat"); o.Subcategoria=v("#fSub"); o.Cuenta=v("#fCta"); o.MesesMSI=$("#fMsi").closest("[data-for]").classList.contains("hide")?"":v("#fMsi"); o.Propina= !$("#fProp").closest("[data-for]").classList.contains("hide") && +$("#fProp").value>0? Math.round(+$("#fProp").value*100)/100 : "";
     if(o.Propina && o.Propina>o.Monto+0.001) return e.textContent="La propina no puede ser mayor que el monto total (el monto ya la incluye).";
@@ -4861,7 +4867,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.01-156";
+const APP_BUILD="2027.01.01-157";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
