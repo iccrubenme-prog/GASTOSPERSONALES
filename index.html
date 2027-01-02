@@ -3177,11 +3177,19 @@ function chedPaint(soloTxt){
   const regla= !vales? "Solo las compras pagadas con vales generan monedero." : !dentro? `Fuera de promo (solo ${MON_REGLA.txt}): esta compra no genera monedero.` :
     `Promo activa (${sDate(wv&&wv.ini)}–${sDate(wv&&wv.fin)}): ${mx2(M)} con vales → ${mx2(g)} al monedero ($10 por cada $200)${falta&&falta<MON_REGLA.cada? ` · con ${mx2(falta)} más ganabas otros $10`:""}.`;
   // Monto = lo que pagaste con la cuenta (vales, tarjeta…); el monedero va aparte. Total del ticket = Monto + monedero.
+  const viejoU= !!(F.edit && +F.edit.MonUsado>0);
+  { const fu=$("#fChedU").closest(".f"); if(fu) fu.classList.toggle("hide", !viejoU && !U); }
   const tk=F.ticket&&+F.ticket.total||0, yaDentro= U>0 && M>0 && (tk? Math.abs(M-tk)<0.011 : M<=U+0.004);
   $("#fChedTxt").innerHTML = `${esc(regla)}${G!==g&&F.chedMan? ` <b>Lo ajustaste a ${mx2(G)}.</b>`:""}<br>Monedero: ${mx2(sa)} → <b>${mx2(Math.round((sa+G-U)*100)/100)}</b>`
     + (U? `<div class="mon-tot">🧾 Total de la compra <b>${mx2(M+U)}</b> = ${vales?"🧺 vales":"💳 "+esc(cta||"cuenta")} <b>${mx2(M)}</b> + 🟢 monedero <b>${mx2(U)}</b>${M? "" : " · no se descuenta nada de tu cuenta"}</div>`
-      + (yaDentro? `<button type="button" class="btn sm" id="fChedRest" style="margin-top:6px">➖ Los ${mx2(U)} del monedero ya están dentro del monto: dejar ${vales?"vales":"la cuenta"} en ${mx2(Math.max(0,M-U))}</button>` : "") : "");
-  const rb=$("#fChedRest"); if(rb) rb.onclick=()=>{ $("#fMonto").value=Math.round(Math.max(0,M-U)*100)/100; $("#fMonto").dispatchEvent(new Event("input",{bubbles:true})); chedPaint(true); };
+      + (yaDentro? `<button type="button" class="btn sm" id="fChedRest" style="margin-top:6px">🟢 Todo fue con monedero: cambiar a pagado con Monedero Chedraui (${mx2(U)})</button>` : "") : "")
+    + (!U&&M>0? `<button type="button" class="btn sm" id="fChedMon" style="margin-top:6px">🟢 Lo pagué con mi monedero</button>` : "");
+  // pasar el gasto a la forma de pago Monedero: vales no se descuenta
+  const aMonedero=monto=>{ if(F.lock) F.lock.cta=null; F.cta=MONE; $("#fCta").innerHTML=`<option selected>${esc(MONE)}</option>`; $("#fChedU").value=""; $("#fChedG").value=""; F.chedMan=false;
+    if(monto!=null){ $("#fMonto").value=monto; } tipo(F.t,true); $("#fMonto").dispatchEvent(new Event("input",{bubbles:true}));
+    { const t0=$("#fTitle"); if(t0&&/vales/i.test(t0.textContent)) t0.textContent="Gasto con monedero"; } toast("Cambiado a pagado con "+MONE+": no se descuenta de vales"); };
+  const rb=$("#fChedRest"); if(rb) rb.onclick=()=>aMonedero(Math.round(U*100)/100);
+  const rm=$("#fChedMon"); if(rm) rm.onclick=()=>aMonedero(null);
 }
 function monForm(tipo, r){
   const T={Uso:["💳 Pagué con mi monedero","¿Cuánto usaste?","Descuenta del saldo. Si fue en una compra que registras, mejor captúralo en el gasto (Compra en Chedraui → Pagué con monedero)."],
@@ -4883,7 +4891,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.01-159";
+const APP_BUILD="2027.01.01-160";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
