@@ -724,6 +724,7 @@ input[type=date]{min-width:0;max-width:100%}
 .ac-l{max-height:300px;overflow:auto}
 .cl-q{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--primary-soft);border-radius:12px;padding:8px 10px;margin-bottom:8px;font-size:12.5px}
 .mon-tot{margin-top:6px;padding:6px 8px;border-radius:10px;background:var(--primary-soft);font-size:12.5px}
+.mon-pago{display:none!important}
 .mas-h{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 4px -4px}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}
 #toast .tb{background:none;border:0;color:#9fb0ff;font-weight:800;font-size:14px;padding:2px 4px;cursor:pointer}
@@ -1137,6 +1138,8 @@ function build(){
     else { CAJA_T="Caja El Tenate"; d.cuentas.push({Cuenta:CAJA_T,Tipo:"Tenate",SaldoInicial:0,FechaSaldo:"",LimiteCredito:0,Activa:"Sí"}); } }
 
   S.cta = {}; d.cuentas.forEach(c=>S.cta[c.Cuenta]=c);
+  { const mc=d.cuentas.find(c=>c.Tipo==="Monedero"); if(mc) MONE=mc.Cuenta; }
+  if(!S.cta[MONE]) S.cta[MONE]={Cuenta:MONE, Tipo:"Monedero", Activa:"Sí", virtual:true};   // forma de pago aunque no esté en CUENTAS   // forma de pago, su saldo sale de Monedero Chedraui
   S.cats = {}; S.autoCats = new Set();
   d.categorias.forEach(c=>{ (S.cats[c.Categoria] ||= []).push(c.Subcategoria); if(String(c.EsAuto).toLowerCase().startsWith("s")) S.autoCats.add(c.Categoria); });
   if(!S.autoCats.size) S.autoCats.add("Autos");
@@ -1392,7 +1395,7 @@ function pBase(c){
   return {P, AF, CV, base:Math.round((P-AF-CV)*100)/100}; }
 function catRes(c){
   const r=inRange(c.Inicio,c.Fin);
-  const gas=r.filter(m=>m.Tipo==="Gasto"&&!pagoVales(m));
+  const gas=r.filter(m=>m.Tipo==="Gasto"&&!fueraPpto(m));
   const nom=r.filter(m=>m.Tipo==="Ingreso"&&m.Fuente===NOMINA);
   const ext=r.filter(m=>m.Tipo==="Ingreso"&&esExtra(m.Fuente));
   const pre=r.filter(m=>m.Tipo==="Ingreso"&&esPrest(m.Fuente));
@@ -1409,7 +1412,7 @@ function catRes(c){
   const GT=sum(gas.filter(m=>m.Cuenta===CAJA_T));
   const GE=sum(gas.filter(m=>m.Cuenta===AHORRO&&!cubreFondo(m)));   // pagado con Efectivo guardado: dinero aparte, no del presupuesto
   const Gord=G-GF-GT-GE;
-  return {r, gas, G, GF, GT, GE, Gord, N, P, AF, E, ext, pre, PR:sum(pre), A, queda:Math.round((P-Gord)*100)/100, ahorro:A||0, libre:N-G, valesG:sum(r.filter(pagoVales))};
+  return {r, gas, G, GF, GT, GE, Gord, N, P, AF, E, ext, pre, PR:sum(pre), A, queda:Math.round((P-Gord)*100)/100, ahorro:A||0, libre:N-G, valesG:sum(r.filter(pagoVales)), monG:sum(r.filter(esMonedero))};
 }
 function metaAnio(y){ const m=(S.d.metas||[]).find(x=>String(x.Anio)===String(y)); const base=m? +m.AhorroPorCatorcena||0 : 0, n=m? +m.CatorcenasAnio||26 : 26; return {base, n, meta: m&&+m.MetaAhorroAnual? +m.MetaAhorroAnual : base*n, total: m? +m.MetaTotalAnual||0 : 0}; }
 // Igual que tu hoja: NVO AHORRO P/CAT = (meta anual − ahorro acumulado) ÷ catorcenas restantes
@@ -1438,7 +1441,7 @@ function ahorrosAnio(y,lim){
   return {cs, AC, prest, PR, gfHist, gfApp, GF, apoyos, AP, fondo, acum:AC+fondo, ext, EX, GT, geL, GE, total:AC+fondo+EX-GT-GE};
 }
 // gasto diario (sin vales) en un rango; los días se cuentan hasta hoy si el rango no ha terminado
-function porDia(a,b){ const fin=b<S.hoy?b:S.hoy; if(fin<a) return null; const d=daysBetween(a,fin)+1; const g=sum(inRange(a,fin).filter(m=>m.Tipo==="Gasto"&&!pagoVales(m))); return {g,d,v:g/d}; }
+function porDia(a,b){ const fin=b<S.hoy?b:S.hoy; if(fin<a) return null; const d=daysBetween(a,fin)+1; const g=sum(inRange(a,fin).filter(m=>m.Tipo==="Gasto"&&!fueraPpto(m))); return {g,d,v:g/d}; }
 function finMes(ym){ const [y,m]=ym.split("-").map(Number); return ym+"-"+pad(new Date(y,m,0).getDate()); }
 function ritmoHTML(c,x){
   const real=porDia(c.Inicio,c.Fin); if(!real) return "";
@@ -1514,7 +1517,7 @@ function cubrirFuentes(c){
   add("FONDO","🛟","Fondo de ahorro","Colchón del fondo", ahorrosAnio(c.Anio).fondo+(prev.FONDO||0));
   const sc=saldosCuentas();
   const eg=efGuard();
-  S.d.cuentas.filter(k=>k.Activa!=="No"&&!["Crédito","Departamental","Efectivo"].includes(k.Tipo)&&k.Cuenta!==FONDO&&!(eg&&k.Cuenta===AHORRO&&!prev[AHORRO])).forEach(k=>add(k.Cuenta,k.Tipo==="Tenate"?"🚚":"🏦",k.Cuenta,k.Tipo==="Tenate"?"El Tenate":(k.Tipo==="Ahorro"?"Efectivo guardado":"Cuenta "+String(k.Tipo||"").toLowerCase()),sc[k.Cuenta]||0));
+  S.d.cuentas.filter(k=>k.Activa!=="No"&&!["Crédito","Departamental","Efectivo","Monedero","Vales"].includes(k.Tipo)&&k.Cuenta!==FONDO&&!(eg&&k.Cuenta===AHORRO&&!prev[AHORRO])).forEach(k=>add(k.Cuenta,k.Tipo==="Tenate"?"🚚":"🏦",k.Cuenta,k.Tipo==="Tenate"?"El Tenate":(k.Tipo==="Ahorro"?"Efectivo guardado":"Cuenta "+String(k.Tipo||"").toLowerCase()),sc[k.Cuenta]||0));
   const si=saldosInversion();
   Object.values(si).forEach(r=>{ if(r.i.Activo==="No") return; add(INV_PRE+r.i.Instrumento,"📈",r.i.Instrumento,"Inversión",r.saldo||0); });
   return {x,L,prev};
@@ -1680,6 +1683,7 @@ function saldosCuentas(){
   const b={};
   S.d.cuentas.forEach(c=>{ const v=+c.SaldoInicial||0; b[c.Cuenta] = (c.Tipo==="Crédito"||c.Tipo==="Departamental")? -Math.abs(v) : v; });
   for(const m of S.movs){ for(const [k,v] of effects(m)){ const c=S.cta[k]; if(!c) continue; if(c.FechaSaldo && m.Fecha<=c.FechaSaldo) continue; b[k]+=v; } }
+  if(S.cta[MONE]) b[MONE]=monSaldo();
   return b;
 }
 // Compras a meses: una mensualidad cuenta como pagada cuando registras un pago a esa tarjeta en su mes (desde la compra).
@@ -2313,7 +2317,7 @@ function renderSub(){
     const R=perRango(F2.per)||perRango("cat"), [pa,pb,pl]=R;
     const msiPend={}; S.d.msi.forEach(x=>{ const e=msiEstado(x); if(e.restan>0) msiPend[x.Cuenta]=(msiPend[x.Cuenta]||0)+e.pend; });
     const b=saldosCuentas(), fondoD=ahorrosAnio(+S.hoy.slice(0,4)).fondo;
-    const grupos=[["Tarjetas de crédito",["Crédito"],"💳 Crédito"],["Tarjetas de tienda",["Departamental"],"🛍️ Tienda"],["Débito y efectivo",["Débito","Efectivo"],"🏦 Débito y efectivo"],["Ahorro",["Ahorro"],"🐷 Ahorro"],["El Tenate",["Tenate"],"🚚 Tenate"],["Vales y fondo",["Vales","Fondo"],"🧺 Vales y fondo"]];
+    const grupos=[["Tarjetas de crédito",["Crédito"],"💳 Crédito"],["Tarjetas de tienda",["Departamental"],"🛍️ Tienda"],["Débito y efectivo",["Débito","Efectivo"],"🏦 Débito y efectivo"],["Ahorro",["Ahorro"],"🐷 Ahorro"],["El Tenate",["Tenate"],"🚚 Tenate"],["Vales, monedero y fondo",["Vales","Monedero","Fondo"],"🧺 Vales y fondo"]];
     const prox=d=>{ d=+d; if(!d) return ""; const [y,m,dd]=S.hoy.split("-").map(Number); let Y=y,M=m; if(dd>d){ M++; if(M>12){M=1;Y++;} } const last=new Date(Y,M,0).getDate(); return sDate(`${Y}-${String(M).padStart(2,"0")}-${String(Math.min(d,last)).padStart(2,"0")}`); };
     // Efectivo: lo que contaste en tu último arqueo ± lo registrado después (igual que en "¿Dónde está mi dinero?")
     const DHc=dineroHoy(), unEf=S.d.cuentas.filter(k=>k.Tipo==="Efectivo").length===1;
@@ -2354,7 +2358,7 @@ function renderSub(){
           <div class="acc-k">${kpi}</div>${util}
           ${cr&&lim? `<div class="small muted">Gastado ${esc(pl.toLowerCase())}: <b>${mx(gp)}</b></div>`:""}${fechas}
           ${msiPend[n]? `<div class="small warn">Meses sin intereses por pagar: ${mx(msiPend[n])}</div>`:""}
-          <div class="acc-a"><button class="btn sm" data-det="${esc(n)}">Ver desglose ›</button>${!cr&&t!=="Vales"&&t!=="Departamental"? `<button class="btn sm" data-mover="${esc(n)}">🔁 Mover</button>`:""}${ctaPres&&n===ctaPres.Cuenta? `<button class="btn sm" data-goto="arqueo">💵 Contar efectivo</button>`:""}${cr? `<button class="btn sm" data-pagar="${esc(n)}">Registrar pago</button>`:""}${t==="Ahorro"? `<button class="btn sm" data-ainv="1">📈 Pasar a inversión</button>`:""}${t==="Tenate"&&s0>=1? `<button class="btn sm primary" data-ainv="${esc(n)}">📈 Pasar a inversión o efectivo</button><button class="btn sm" data-cuad0="${esc(n)}">✅ Cuadrar en $0</button>`:""}</div></div>`; }).join("")}</div>`; }).join("");
+          <div class="acc-a"><button class="btn sm" data-det="${esc(n)}">Ver desglose ›</button>${t==="Monedero"? `<button class="btn sm" data-goto="monedero">🟢 Ver monedero</button>` : ""}${!cr&&t!=="Vales"&&t!=="Departamental"&&t!=="Monedero"? `<button class="btn sm" data-mover="${esc(n)}">🔁 Mover</button>`:""}${ctaPres&&n===ctaPres.Cuenta? `<button class="btn sm" data-goto="arqueo">💵 Contar efectivo</button>`:""}${cr? `<button class="btn sm" data-pagar="${esc(n)}">Registrar pago</button>`:""}${t==="Ahorro"? `<button class="btn sm" data-ainv="1">📈 Pasar a inversión</button>`:""}${t==="Tenate"&&s0>=1? `<button class="btn sm primary" data-ainv="${esc(n)}">📈 Pasar a inversión o efectivo</button><button class="btn sm" data-cuad0="${esc(n)}">✅ Cuadrar en $0</button>`:""}</div></div>`; }).join("")}</div>`; }).join("");
     $$("[data-ainv]",el).forEach(x=>x.onclick=()=>moverAInversion(x.dataset.ainv==="1"? null : "CTA:"+x.dataset.ainv));
     $$("#ctPer button",el).forEach(x=>x.onclick=()=>{ F2.per=x.dataset.p; renderSub(); });
     $$("[data-ct]",el).forEach(x=>x.onclick=()=>{ F2.tipo=x.dataset.ct; renderSub(); });
@@ -2831,7 +2835,7 @@ function revisarTicket(t){
 const F = { t:"Gasto", edit:null };
 function opt(list, sel, ph){ return (ph!=null?`<option value="">${esc(ph)}</option>`:"")+list.map(v=>`<option${v===sel?" selected":""}>${esc(v)}</option>`).join(""); }
 function ctaOpts(tipos, sel, only){
-  const g={}; S.d.cuentas.filter(c=>!String(c.Activa).toLowerCase().startsWith("n") && (only? c.Cuenta===only : (!tipos||tipos.includes(c.Tipo)))).forEach(c=>(g[c.Tipo] ||= []).push(c.Cuenta));
+  const g={}; S.d.cuentas.concat(S.cta[MONE]&&S.cta[MONE].virtual&&((!only&&((tipos&&tipos.includes("Monedero"))||(!tipos&&F.t==="Gasto")))||only===MONE||sel===MONE)? [S.cta[MONE]] : []).filter(c=>(c.Tipo!=="Monedero"||F.t==="Gasto"||c.Cuenta===sel||c.Cuenta===only) && !String(c.Activa).toLowerCase().startsWith("n") && (only? c.Cuenta===only : (!tipos||tipos.includes(c.Tipo)))).forEach(c=>(g[c.Tipo] ||= []).push(c.Cuenta));
   return '<option value="">Elige…</option>'+Object.entries(g).map(([t,l])=>`<optgroup label="${esc(t)}">${l.map(c=>`<option${c===sel?" selected":""}>${esc(c)}</option>`).join("")}</optgroup>`).join("");
 }
 function openForm(m, lock){ if(m&&m.ID&&typeof esCashback==="function"&&esCashback(m)) return cashbackForm(m.CuentaDestino,m);
@@ -2967,7 +2971,7 @@ const MK_FIJO={"banamex.com|www.banamex.com|citibanamex.com":"data:image/png;bas
 function marcaImg(n,cls){ const d=marcaDom(n); if(!d) return ""; if(MK_FIJO[d]) return `<img class="mk ${cls||""} mk-fijo" alt="" src="${MK_FIJO[d]}">`; const c=mkGet(d), u=c? c.u : mkFuentes(d)[0];
   return `<img class="mk ${cls||""} ${c&&c.w<64?"mk-lo":""}" alt="" loading="lazy" referrerpolicy="no-referrer" data-mk="${esc(d)}" data-i="0" ${c?'data-fin="1"':""} src="${esc(u)}" onload="mkOk(this)" onerror="mkErr(this)">`; }
 function marcaBox(n,fallback){ const im=marcaImg(n); return im? im+`<span class="mk-fb">${fallback}</span>` : fallback; }
-const CP_ICO={"Ahorro":"🐷","Inversión":"📈","Tenate":"🚚","Débito":"🏦","Crédito":"💳","Departamental":"🛍️","Vales":"🧺","Fondo":"🐷","Efectivo":"💵"};
+const CP_ICO={"Ahorro":"🐷","Inversión":"📈","Tenate":"🚚","Débito":"🏦","Crédito":"💳","Departamental":"🛍️","Vales":"🧺","Fondo":"🐷","Efectivo":"💵","Monedero":"🟢"};
 function cpCol(n,i){ for(const [re,a,b] of CP_COL) if(re.test(n)) return [a,b]; const p=[["#4f5bd5","#232a7a"],["#e0703a","#8a3410"],["#2a9bb0","#10525e"]]; return p[i%p.length]; }
 /* ===== Listas desplegables con estilo ===== */
 const DD_ICO=[
@@ -3092,9 +3096,9 @@ function ddSheet(title, search, body, onPick, trig){
   $("#pkScrim").classList.add("on"); requestAnimationFrame(()=>pk.classList.add("on"));
 }
 /* ===== Textos claros para cuentas ===== */
-const TIPO_TXT={"Ahorro":"Efectivo sin invertir","Inversión":"Va directo a tu inversión","Tenate":"Ingresos de El Tenate (quedan aquí hasta que los inviertas)","Efectivo":"Dinero en efectivo","Débito":"Tarjeta de débito","Crédito":"Tarjeta de crédito","Departamental":"Tarjeta de tienda","Vales":"Tarjeta de vales","Fondo":"Fondo de ahorro"};
+const TIPO_TXT={"Monedero":"Lo que tienes en tu monedero Chedraui","Ahorro":"Efectivo sin invertir","Inversión":"Va directo a tu inversión","Tenate":"Ingresos de El Tenate (quedan aquí hasta que los inviertas)","Efectivo":"Dinero en efectivo","Débito":"Tarjeta de débito","Crédito":"Tarjeta de crédito","Departamental":"Tarjeta de tienda","Vales":"Tarjeta de vales","Fondo":"Fondo de ahorro"};
 function valesSaldo(){ return S.movs.filter(m=>(m.Tipo==="Ingreso"&&m.Fuente===VALES)||pagoVales(m)).reduce((s,m)=>s+(m.Tipo==="Ingreso"?m.Monto:-m.Monto),0); }
-function ctaSub(n,t){ if(t==="Tenate") return "Ingresos de El Tenate · por invertir "+mx2(Math.max(0,saldosCuentas()[n]||0)); if(t==="Ahorro") return "Efectivo sin invertir · saldo "+mx2(saldoAhorroCta()); if(t==="Inversión"){ const x=(typeof saldosInversion==="function"? saldosInversion() : {})[String(n).replace(INV_PRE,"")]; return "Inversión · saldo "+mx(x? x.saldo : 0); } return t==="Tenate" ? "Saldo "+mx2(saldosCuentas()[n]||0) : t==="Vales" ? "Saldo en vales "+mx2(valesSaldo()) : (TIPO_TXT[t]||t||""); }
+function ctaSub(n,t){ if(t==="Monedero") return "Saldo en monedero "+mx2(monSaldo(F.edit&&F.edit.ID)); if(t==="Tenate") return "Ingresos de El Tenate · por invertir "+mx2(Math.max(0,saldosCuentas()[n]||0)); if(t==="Ahorro") return "Efectivo sin invertir · saldo "+mx2(saldoAhorroCta()); if(t==="Inversión"){ const x=(typeof saldosInversion==="function"? saldosInversion() : {})[String(n).replace(INV_PRE,"")]; return "Inversión · saldo "+mx(x? x.saldo : 0); } return t==="Tenate" ? "Saldo "+mx2(saldosCuentas()[n]||0) : t==="Vales" ? "Saldo en vales "+mx2(valesSaldo()) : (TIPO_TXT[t]||t||""); }
 function updVeh(){
   const isAuto=F.t==="Gasto"&&S.autoCats.has($("#fCat").value), txt=$("#fDesc").value+" "+$("#fSub").value;
   const gas=/gasolin|combustib|di[eé]sel|magna|premium/i.test(txt), serv=/servicio|afinaci|aceite|llanta|mantenim|verificaci|refacci|bater[ií]a|frenos/i.test(txt);
@@ -3148,7 +3152,8 @@ function monPromo(){ const h=S.hoy, ym=h.slice(0,7), w=monVentana(h);
 function monEventos(skipID){
   const E=[];
   (S.d.monedero||[]).forEach(r=>{ if(!r.Fecha) return; E.push({f:String(r.Fecha).slice(0,10), k:r.Tipo||"Saldo", v:Math.round((+r.Monto||0)*100)/100, n:r.Nota||"", r}); });
-  S.movs.forEach(m=>{ if(m.Tipo!=="Gasto"||m.Chedraui!=="Sí"||m.ID===skipID) return;
+  S.movs.forEach(m=>{ if(esMonedero(m)&&m.ID!==skipID&&+m.Monto>0) E.push({f:m.Fecha, k:"Usado", v:+m.Monto, n:m.Descripcion||"Compra con monedero", m}); });
+  S.movs.forEach(m=>{ if(m.Tipo!=="Gasto"||m.Chedraui!=="Sí"||m.ID===skipID||esMonedero(m)) return;
     if(+m.MonGanado>0) E.push({f:m.Fecha, k:"Ganado", v:+m.MonGanado, n:m.Descripcion||"Compra Chedraui", m});
     if(+m.MonUsado>0) E.push({f:m.Fecha, k:"Usado", v:+m.MonUsado, n:m.Descripcion||"Compra Chedraui", m}); });
   const ord={Ganado:0,Abono:0,Usado:1,Uso:1,Saldo:2};
@@ -3159,8 +3164,10 @@ function monEventos(skipID){
     s=Math.round(s*100)/100; e.saldo=s; });
   return E;
 }
+function monSaldoAl(f){ const E=monEventos().filter(e=>e.f<=f); return E.length? E[E.length-1].saldo : 0; }
 function monSaldo(skipID){ const E=monEventos(skipID); return E.length? E[E.length-1].saldo : 0; }
 function chedPaint(soloTxt){
+  { const cb=$("#fChed"), wrap=cb&&cb.closest("[data-for]"); if(wrap) wrap.classList.toggle("mon-pago", ($("#fCta").value||F.cta)===MONE); if(($("#fCta").value||F.cta)===MONE){ const w0=$("#fChedW"); if(w0) w0.classList.add("hide"); return; } }
   const w=$("#fChedW"); if(!w) return; const on=$("#fChed").checked && !$("#fChed").closest("[data-for]").classList.contains("hide"); w.classList.toggle("hide",!on); if(!on) return;
   const cta=$("#fCta").value||F.cta, vales= S.cta[cta]?.Tipo==="Vales" || /vales/i.test(cta), M=+$("#fMonto").value||0, f=$("#fFecha").value||S.hoy;
   const g= vales? monGana(f,M) : 0;
@@ -3582,15 +3589,21 @@ function tenCalc(){
   $("#fTenInfo").innerHTML = !tot? '<span class="muted">Escribe el monto total arriba. La ruta se calcula sola.</span>' : r<0? `<span class="neg">App + propinas pasan el total por ${mx2(-r)}</span>` : `<span class="muted">Ruta ${mx2(r)} + App ${mx2(a)} + Propinas ${mx2(p)} = ${mx2(tot)}</span>`;
   return {ruta:r, app:a, prop:p};
 }
+let MONE="Monedero Chedraui";   // si en CUENTAS hay un renglón con Tipo "Monedero", se usa ese nombre
+function esMonedero(m){ return !!m && m.Tipo==="Gasto" && m.Cuenta===MONE; }
+// vales y monedero van fuera del presupuesto de la catorcena
+function fueraPpto(m){ return pagoVales(m)||esMonedero(m); }
 function pagoVales(m){ if(!m||m.Tipo!=="Gasto") return false; const c=m.Cuenta||""; return c===VALES || (S.cta&&S.cta[c]&&S.cta[c].Tipo==="Vales") || /vales/i.test(c); }
 function valesSaldoAl(f){ return S.movs.filter(m=>m.Fecha<=f&&((m.Tipo==="Ingreso"&&m.Fuente===VALES)||pagoVales(m))).reduce((s,m)=>s+(m.Tipo==="Ingreso"?m.Monto:-m.Monto),0); }
 function presDesglose(c,x,sinNota){
   const fin=c.Fin<S.hoy? c.Fin : S.hoy, V=x.valesG, VD=Math.max(0,valesSaldoAl(fin)+V), tP=x.P+VD, tG=x.Gord+V;
+  const MN=x.monG||0, MD=Math.max(0,monSaldoAl(fin)+MN);
   const q=(v)=>`<span class="${v<0?"neg2":""}">${mx(v)}</span>`;
   return `<table class="ptab"><thead><tr><th></th><th>Presupuesto</th><th>Gastado</th><th>Queda</th></tr></thead><tbody>
     <tr><td>💵 Gastos sin vales</td><td class="priv">${mx(x.P)}</td><td>${mx(x.Gord)}</td><td class="priv">${q(x.P-x.Gord)}</td></tr>
     <tr><td>🧺 Vales</td><td class="priv">${mx(VD)}</td><td>${mx(V)}</td><td class="priv">${q(VD-V)}</td></tr>
-    <tr class="tot"><td>Total</td><td class="priv">${mx(tP)}</td><td>${mx(tG)}</td><td class="priv">${q(tP-tG)}</td></tr></tbody></table>
+    ${MN||MD? `<tr><td>🟢 Monedero</td><td class="priv">${mx(MD)}</td><td>${mx(MN)}</td><td class="priv">${q(MD-MN)}</td></tr>`:""}
+    <tr class="tot"><td>Total</td><td class="priv">${mx(tP+MD)}</td><td>${mx(tG+MN)}</td><td class="priv">${q(tP+MD-tG-MN)}</td></tr></tbody></table>
     ${sinNota? "" : `<div class="small" style="opacity:.75;margin-top:4px">El presupuesto de vales es lo que tenías disponible en la tarjeta de vales en esta catorcena.${x.GF||x.GT? " No incluye lo pagado del fondo"+(x.GF? " ("+mx(x.GF)+")":"")+(x.GT? " ni con dinero del Tenate ("+mx(x.GT)+")":"")+".":""}</div>`}`;
 }
 function totalFiltro(rows){
@@ -3637,8 +3650,8 @@ function insAcciones(ins){
     ${L.length? `<div class="pk-g">Últimos movimientos</div><div class="list">${L.slice(0,20).map(m=>`<button type="button" class="ig-row" data-v="mov:${esc(m.ID)}"><span class="dd-ic" style="--ic-bg:${ddBg(m.MovInversion)}">${m._pres?"🛒":m.MovInversion==="Retiro"?"⬇️":m.MovInversion==="Rendimiento"?"✨":"⬆️"}</span><span class="grow" style="flex:1;min-width:0"><div class="t">${esc(m._et||m.MovInversion)}</div><div class="s">${sDate(m.Fecha)} ${m.Fecha.slice(0,4)}${m._pres? " · de tu nómina · no es ahorro" : m._et? " · aportación" : m.Cuenta? " · desde "+esc(m.Cuenta):""}</div></span><span class="amt ${m.MovInversion==="Retiro"||m.Monto<0?"neg":"pos"} priv">${m.MovInversion==="Retiro"?"−"+mx2(m.Monto) : m.Monto<0? mx2(m.Monto) : "+"+mx2(m.Monto)}</span></button>`).join("")}</div>`:`<div class="empty">Aún no hay movimientos de este instrumento. Regístralos desde <b>Opciones</b> en su tarjeta.</div>`}`,
     v=>{ if(v.startsWith("mov:")){ const m=S.movs.find(x=>x.ID===v.slice(4)); if(m) setTimeout(()=>openForm(m),250); } }, null);
 }
-function esGastoEf(m){ return m.Tipo==="Gasto"&&!pagoVales(m); }
-function esGastoVales(m){ return pagoVales(m); }
+function esGastoEf(m){ return m.Tipo==="Gasto"&&!fueraPpto(m); }
+function esGastoVales(m){ return fueraPpto(m); }
 function notaVales(rows){ const v=sum(rows.filter(esGastoVales)); return v? `<div class="small muted" style="margin-top:4px">🧺 Además gastaste ${mx(v)} con vales de despensa (no cuenta en tus gastos; se descuenta de tus vales).</div>` : ""; }
 function esAhorroMov(m){
   if(m.Tipo==="Inversión") return true;
@@ -4338,7 +4351,10 @@ function submit(again){
     o.CubreFondo= !$("#fCFondo").closest("[data-for]").classList.contains("hide") && $("#fCFondo").checked? "Sí" : "";
     { const ch=!$("#fChed").closest("[data-for]").classList.contains("hide") && $("#fChed").checked; const r2=x=>Math.round((parseFloat(x)||0)*100)/100;
       o.Chedraui= ch? "Sí" : ""; o.MonGanado= ch? (r2($("#fChedG").value)||"") : ""; o.MonUsado= ch? (r2($("#fChedU").value)||"") : "";
-      if(ch && o.MonUsado && o.MonUsado>monSaldo(F.edit&&F.edit.ID)+0.004) return e.textContent="Tu monedero solo tiene "+mx2(monSaldo(F.edit&&F.edit.ID))+". Si es más, captura primero tu saldo real en Monedero Chedraui."; }
+      if(ch && o.MonUsado && o.MonUsado>monSaldo(F.edit&&F.edit.ID)+0.004) return e.textContent="Tu monedero solo tiene "+mx2(monSaldo(F.edit&&F.edit.ID))+". Si es más, captura primero tu saldo real en Monedero Chedraui.";
+      // pagado con el monedero: es su propia forma de pago (no genera monedero ni usa el campo "Pagué con monedero")
+      if(o.Cuenta===MONE){ o.Chedraui="Sí"; o.MonGanado=""; o.MonUsado="";
+        if(o.Monto>monSaldo(F.edit&&F.edit.ID)+0.004) return e.textContent="Tu monedero solo tiene "+mx2(monSaldo(F.edit&&F.edit.ID))+". Si es más, captura primero tu saldo real en Monedero Chedraui."; } }
     if(!o.Categoria) return e.textContent="Elige una categoría.";
     if(!o.Cuenta) return e.textContent="Indica con qué se pagó.";
     if(S.autoCats.has(o.Categoria)){ o.Vehiculo=F.veh; o.Km=v("#fKm"); o.Litros=v("#fLt"); }
@@ -4547,7 +4563,7 @@ function txtPagoTC(c){ const k=cicloTC(c); if(!k) return null; if(k.pago==null) 
 function proxDia(d){ d=+d; if(!d) return null; const [y,m,dd]=S.hoy.split("-").map(Number); let Y=y,M=m; if(dd>d){ M++; if(M>12){M=1;Y++;} } const last=new Date(Y,M,0).getDate(); return Y+"-"+pad(M)+"-"+pad(Math.min(d,last)); }
 function recurrentes(){
   const ym=S.hoy.slice(0,7), meses=[1,2,3,4].map(i=>addMonth(ym,-i)), desde=meses[3]+"-01", hoyD=+S.hoy.slice(8,10), K={};
-  for(const m of S.movs){ if(m.Fecha<desde) break; if(m.Tipo!=="Gasto"||!m.Descripcion||pagoVales(m)) continue; const k=norm(m.Descripcion), mm=m.Fecha.slice(0,7);
+  for(const m of S.movs){ if(m.Fecha<desde) break; if(m.Tipo!=="Gasto"||!m.Descripcion||fueraPpto(m)) continue; const k=norm(m.Descripcion), mm=m.Fecha.slice(0,7);
     const r=K[k]||(K[k]={meses:new Set(),n:0,dias:[],act:false,last:null}); if(mm===ym){ r.act=true; continue; } if(!meses.includes(mm)) continue; r.meses.add(mm); r.n++; r.dias.push(+m.Fecha.slice(8,10)); (r.montos=r.montos||[]).push(m.Monto); if(!r.last||m.Fecha>r.last.Fecha) r.last=m; }
   return Object.entries(K).filter(([k,r])=>r.meses.size>=3 && r.n<=r.meses.size+1 && !r.act && r.last && Math.max(...r.montos)<=Math.min(...r.montos)*1.2).map(([k,r])=>{ const d=r.dias.sort((a,b)=>a-b)[Math.floor(r.dias.length/2)]; return {k,dia:d,m:r.last}; })
     .filter(x=>hoyD>=x.dia).sort((a,b)=>a.dia-b.dia);
@@ -4867,7 +4883,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.01-157";
+const APP_BUILD="2027.01.01-159";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
