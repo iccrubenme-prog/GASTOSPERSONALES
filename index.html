@@ -1445,13 +1445,10 @@ function ahorrosAnio(y,lim){
   const GF=gfHist.reduce((s,x)=>s+x.Monto,0)+sum(gfApp);
   const ext=movY.filter(m=>m.Tipo==="Ingreso"&&esExtra(m.Fuente)), EX=sum(ext);
   const apoyos=cs.filter(k=>+k.ApoyoFondo>0).map(k=>({Fecha:colchonFecha(k), Monto:+k.ApoyoFondo, Descripcion:"Colchón para la catorcena "+(+k.Num), cat:+k.Num}));
-  /* lo que entra o sale del fondo con otros movimientos: ingresos que no son prestación (p. ej. un proyecto) que le pusiste al fondo, 🔁 Mover a/desde el fondo, pagos de tarjeta desde el fondo */
-  const entF=movY.filter(m=>(m.Tipo==="Ingreso"&&m.CuentaDestino===FONDO&&!esPrest(m.Fuente)) || (m.Tipo==="Transferencia"&&m.CuentaDestino===FONDO&&m.Cuenta!==FONDO) || (m.Tipo==="Inversión"&&m.MovInversion==="Retiro"&&m.Cuenta===FONDO)), EF=sum(entF);
-  const salF=movY.filter(m=>((m.Tipo==="Transferencia"||m.Tipo==="Pago tarjeta")&&m.Cuenta===FONDO&&m.CuentaDestino!==FONDO) || (m.Tipo==="Inversión"&&m.MovInversion==="Aportación"&&m.Cuenta===FONDO)), SF=sum(salF);
-  const AP=apoyos.reduce((s,x)=>s+x.Monto,0), fondo=PR+EF-GF-AP-SF;
+  const AP=apoyos.reduce((s,x)=>s+x.Monto,0), fondo=PR-GF-AP;
   const GT=sum(movY.filter(m=>m.Tipo==="Gasto"&&m.Cuenta===CAJA_T));
   const geL=movY.filter(m=>m.Tipo==="Gasto"&&m.Cuenta===AHORRO&&!cubreFondo(m)), GE=sum(geL);
-  return {cs, AC, prest, PR, entF, EF, salF, SF, gfHist, gfApp, GF, apoyos, AP, fondo, acum:AC+fondo, ext, EX, GT, geL, GE, total:AC+fondo+EX-GT-GE};
+  return {cs, AC, prest, PR, gfHist, gfApp, GF, apoyos, AP, fondo, acum:AC+fondo, ext, EX, GT, geL, GE, total:AC+fondo+EX-GT-GE};
 }
 // gasto diario (sin vales) en un rango; los días se cuentan hasta hoy si el rango no ha terminado
 function porDia(a,b){ const fin=b<S.hoy?b:S.hoy; if(fin<a) return null; const d=daysBetween(a,fin)+1; const g=sum(inRange(a,fin).filter(m=>m.Tipo==="Gasto"&&!fueraPpto(m))); return {g,d,v:g/d}; }
@@ -2292,15 +2289,12 @@ function renderSub(){
     const mc = !TODO&&last? metaCat(last) : null, tot=totalDinero();
     let acum=0; const serie=cs.map(k=>{ acum+=ahorroCat(k)||0; return {n:+k.Num, a:acum, m:M.base*Math.min(+k.Num,M.n)}; });
     const gf=[...ay.gfHist, ...ay.apoyos, ...ay.gfApp.map(m=>({Fecha:m.Fecha, Monto:m.Monto, Descripcion:m.Descripcion}))].sort((a,b)=>a.Fecha<b.Fecha?-1:1);
-    const otroN=x=>String(x||"").replace(INV_PRE,"");
-    const fondoL=[...ay.prest.map(m=>({Fecha:m.Fecha,Monto:+m.Monto,Descripcion:m.Descripcion||m.Fuente,sub:m.Fuente,ent:true})),
-      ...ay.entF.map(m=>({Fecha:m.Fecha,Monto:+m.Monto,Descripcion:m.Descripcion||m.Fuente||"Entrada al fondo",sub:m.Tipo==="Ingreso"? (m.Fuente||"Ingreso")+(m.Subcategoria? " · "+m.Subcategoria:"") : "🔁 desde "+otroN(m.Tipo==="Inversión"? m.Instrumento : m.Cuenta),ent:true})),
-      ...ay.salF.map(m=>({Fecha:m.Fecha,Monto:+m.Monto,Descripcion:m.Descripcion||"Salida del fondo",sub:"🔁 a "+otroN(m.Tipo==="Inversión"? m.Instrumento : m.CuentaDestino),ent:false})), ...gf.map(g=>({Fecha:g.Fecha,Monto:+g.Monto,Descripcion:g.Descripcion,sub:g.cat? "catorcena "+g.cat:"",ent:false}))].sort((a,b)=>a.Fecha<b.Fecha?-1:a.Fecha>b.Fecha?1:(a.ent===b.ent?0:a.ent?-1:1));
+    const fondoL=[...ay.prest.map(m=>({Fecha:m.Fecha,Monto:+m.Monto,Descripcion:m.Descripcion||m.Fuente,sub:m.Fuente,ent:true})), ...gf.map(g=>({Fecha:g.Fecha,Monto:+g.Monto,Descripcion:g.Descripcion,sub:g.cat? "catorcena "+g.cat:"",ent:false}))].sort((a,b)=>a.Fecha<b.Fecha?-1:a.Fecha>b.Fecha?1:(a.ent===b.ent?0:a.ent?-1:1));
     el.innerHTML = `<div class="filt"><div class="seg" id="ahModo"><button data-am="anio" class="${TODO?"":"on"}">Por año</button><button data-am="todo" class="${TODO?"on":""}">Todo el acumulado</button></div>
       ${TODO? "" : `<div class="nav"><button id="ahPrev" aria-label="Año anterior">‹</button><b>${y}</b><button id="ahNext" aria-label="Año siguiente">›</button></div>`}</div>
       <div class="card hero priv"><div class="small muted">Ahorro acumulado ${y}</div><div class="big">${mx(ay.total)}</div>
         <div class="between small"><span>Ahorro de catorcenas</span><b>${mx(ay.AC)}</b></div>
-        <div class="between small"><span>Fondo: prestaciones ${mx(ay.PR)}${ay.EF? " + otras entradas "+mx(ay.EF):""} − gastos ${mx(ay.GF)}${ay.AP? " − colchón "+mx(ay.AP):""}${ay.SF? " − movido a otras cuentas "+mx(ay.SF):""}</span><b>${mx(ay.fondo)}</b></div>
+        <div class="between small"><span>Fondo: prestaciones ${mx(ay.PR)} − gastos ${mx(ay.GF)}${ay.AP? " − colchón "+mx(ay.AP):""}</span><b>${mx(ay.fondo)}</b></div>
         <div class="between small"><span>Ingresos extra (${esc(group(ay.ext,"Fuente").map(([k])=>k).join(", ")||"ninguno")})${ay.GT? " − gastos con dinero del Tenate "+mx(ay.GT):""}</span><b>${mx(ay.EX-ay.GT)}</b></div>
         ${ay.GE? `<div class="between small"><span>💵 Gastos pagados con efectivo guardado</span><b>−${mx(ay.GE)}</b></div>`:""}
         ${M.total? `<div class="track"><div class="fill" style="width:${Math.min(100,ay.total/M.total*100)}%"></div></div><div class="between small muted"><span>Meta total ${mx(M.total)}</span><span>${metaTxt(ay.total,M.total)}</span></div>`:""}
@@ -2356,7 +2350,7 @@ function renderSub(){
     const msiPend={}; S.d.msi.forEach(x=>{ const e=msiEstado(x); if(e.restan>0) msiPend[x.Cuenta]=(msiPend[x.Cuenta]||0)+e.pend; });
     const yHoyF=+S.hoy.slice(0,4), fondoFin= F2.pn.u==="todo"||pb>=S.hoy? S.hoy : pb, fondoY=+fondoFin.slice(0,4), b=saldosCuentas(), fondoD=ahorrosAnio(fondoY, fondoFin).fondo, fondoPrev= fondoFin===S.hoy? ahorrosAnio(yHoyF-1).fondo : 0;
     const fondoLab= fondoFin===S.hoy? "Fondo de ahorro hoy" : fondoFin.slice(5)==="12-31"? "Fondo de ahorro "+fondoY+" (al cierre)" : "Fondo de ahorro al "+sDate(fondoFin)+" "+fondoY;
-    const fondoSal=(a,z)=>{ let t=0; for(let y=+a.slice(0,4); y<=+z.slice(0,4); y++){ const x=ahorrosAnio(y), en=k=>k.Fecha>=a&&k.Fecha<=z; t+=sum(x.gfHist.filter(en))+sum(x.gfApp.filter(en))+sum(x.apoyos.filter(en))+sum(x.salF.filter(en)); } return t; };
+    const fondoSal=(a,z)=>{ let t=0; for(let y=+a.slice(0,4); y<=+z.slice(0,4); y++){ const x=ahorrosAnio(y), en=k=>k.Fecha>=a&&k.Fecha<=z; t+=sum(x.gfHist.filter(en))+sum(x.gfApp.filter(en))+sum(x.apoyos.filter(en)); } return t; };
     const grupos=[["Tarjetas de crédito",["Crédito"],"💳 Crédito"],["Tarjetas de tienda",["Departamental"],"🛍️ Tienda"],["Débito y efectivo",["Débito","Efectivo"],"🏦 Débito y efectivo"],["Ahorro",["Ahorro"],"🐷 Ahorro"],["El Tenate",["Tenate"],"🚚 Tenate"],["Fondo, vales y monedero",["Fondo","Vales","Monedero"],"🐷 Fondo y vales"]];
     const prox=d=>{ d=+d; if(!d) return ""; const [y,m,dd]=S.hoy.split("-").map(Number); let Y=y,M=m; if(dd>d){ M++; if(M>12){M=1;Y++;} } const last=new Date(Y,M,0).getDate(); return sDate(`${Y}-${String(M).padStart(2,"0")}-${String(Math.min(d,last)).padStart(2,"0")}`); };
     // Efectivo: lo que contaste en tu último arqueo ± lo registrado después (igual que en "¿Dónde está mi dinero?")
@@ -4975,7 +4969,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.02-182";
+const APP_BUILD="2027.01.02-183";
 let verAviso=false;
 /* Aviso con botón: hay una versión nueva mientras usas la app. Tú decides cuándo actualizar. */
 function avisoNuevaVersion(nueva){ if($("#nvBan")) return; const d=document.createElement("div"); d.id="nvBan";
