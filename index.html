@@ -2915,7 +2915,8 @@ function tipo(t, keep){
   let dst = $("#fDst").value || F.dst;
   if(t==="Ingreso" && !dst){ const fu=$("#fFuente").value; dst = /vales/i.test(fu)? "Vales de despensa" : /tenate/i.test(fu)? CAJA_T : (S.d.cuentas.find(c=>c.Tipo==="Débito")||{}).Cuenta; }
   $("#fDst").innerHTML = (t==="Ingreso"&&!LK.dst? ingCtaOpts(dst) : ctaOpts(t==="Pago tarjeta"? ["Crédito","Departamental"] : null, LK.dst||dst, LK.dst)) + (t==="Ingreso"&&!LK.dst? insOpts(F.edit&&F.edit.Instrumento&&!F.edit.CuentaDestino? INV_PRE+F.edit.Instrumento : dst) : t==="Transferencia"&&!LK.dst? insOpts(dst) : "");
-  if((t==="Transferencia"||t==="Ingreso"||t==="Inversión")&&efGuard()) unirGuardado(t);
+  if((t==="Transferencia"||t==="Ingreso")&&efGuard()) unirGuardado(t);
+  if(t==="Inversión"&&efGuard()){ const eg=INV_PRE+efGuard().Instrumento, sel=$("#fCta"), oI=[...sel.options].find(o=>o.value===eg); if(oI&&sel.value!==eg&&[...sel.options].some(o=>o.value===AHORRO)) oI.remove(); }
   renderPicks();
   $("#dlSub").innerHTML = (S.cats[$("#fCat").value]||[]).map(s=>`<option value="${esc(s)}">`).join("");
   $("#fVeh").innerHTML = (LK.veh?[LK.veh]:S.vehs).map(v=>`<button type="button" class="chip ${F.veh===v?"on":""}" data-v="${esc(v)}">${esc(v)}</button>`).join("");
@@ -4872,7 +4873,9 @@ function renderRevision(el){
   const pagos=R.filter(m=>m.Tipo==="Pago tarjeta"&&((!m.Cuenta&&!m.Instrumento)||!m.CuentaDestino));
   const ingSin=R.filter(m=>m.Tipo==="Ingreso"&&!m.CuentaDestino&&!m.Instrumento);
   const dupT=[]; R.filter(m=>m.Tipo==="Transferencia"&&String(m.Cuenta).startsWith(INV_PRE)&&String(m.CuentaDestino).startsWith(INV_PRE)).forEach(t=>{ const a=t.Cuenta.slice(INV_PRE.length), d=t.CuentaDestino.slice(INV_PRE.length);
-    const L=R.filter(m=>m.Tipo==="Inversión"&&m.Fecha===t.Fecha&&Math.abs(m.Monto-t.Monto)<0.005&&((m.MovInversion==="Aportación"&&m.Instrumento===d)||(m.MovInversion==="Retiro"&&m.Instrumento===a)));
+    const mismo=m=>m.Tipo==="Inversión"&&m.Fecha===t.Fecha&&Math.abs(m.Monto-t.Monto)<0.005, refA=m=>String(m.Cuenta||"").startsWith(INV_PRE)? m.Cuenta.slice(INV_PRE.length) : null;
+    const L=R.filter(m=>mismo(m)&&( (m.MovInversion==="Aportación"&&m.Instrumento===d&&(!refA(m)||refA(m)===a)&&!R.some(k=>mismo(k)&&k.MovInversion==="Retiro"&&k.Instrumento!==d&&(!refA(k)||refA(k)===d)))
+      || (m.MovInversion==="Retiro"&&m.Instrumento===a&&(!refA(m)||refA(m)===d)&&!R.some(k=>mismo(k)&&k.MovInversion==="Aportación"&&k.Instrumento!==d&&k.Instrumento!==a&&(!k.Cuenta||refA(k)===a))) ));
     if(L.length){ if(!dupT.includes(t)) dupT.push(t); L.forEach(x=>{ if(!dupT.includes(x)) dupT.push(x); }); } });
   const vie=Object.values(saldosInversion()).filter(r=>r.saldo>=1&&r.i.Tipo!=="Efectivo"&&(!r.foto||daysBetween(r.foto.Fecha,S.hoy)>30));
   const sec=(ic,t,L,nota)=>`<div class="card"><div class="between"><h2>${ic} ${t}</h2><span class="${L.length?"neg":"pos"}" style="font-weight:800">${L.length? L.length : "✓"}</span></div>${L.length? `<div class="small muted">${nota}</div><div class="list">${L.slice(0,15).map(m=>itemHTML(m,true)).join("")}</div>${L.length>15? `<div class="small muted">y ${L.length-15} más…</div>`:""}` : '<div class="small muted">Todo bien.</div>'}</div>`;
@@ -4940,7 +4943,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.02-166";
+const APP_BUILD="2027.01.02-167";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
