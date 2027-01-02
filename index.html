@@ -3676,8 +3676,8 @@ function totalFiltro(rows){
 }
 function insAcciones(ins){
   // Movimientos del instrumento: inversiones registradas + ingresos que entraron directo a él (ahorro de catorcena, El Tenate, extras…)
-  const r=saldosInversion()[ins]||{saldo:0};
-  const L=S.movs.filter(m=>m.Instrumento===ins && ((m.Tipo==="Inversión" && !/Automático por ingreso/i.test(m.Nota||"")) || (m.Tipo==="Ingreso" && esInvDirecto(m)) || (m.Tipo==="Pago tarjeta"&&!m.Cuenta)))
+  let r, L; const calc=()=>{ r=saldosInversion()[ins]||{saldo:0};
+  L=S.movs.filter(m=>m.Instrumento===ins && ((m.Tipo==="Inversión" && !/Automático por ingreso/i.test(m.Nota||"")) || (m.Tipo==="Ingreso" && esInvDirecto(m)) || (m.Tipo==="Pago tarjeta"&&!m.Cuenta)))
     .concat(S.movs.filter(m=>m.Tipo==="Transferencia"&&(m.Cuenta===INV_PRE+ins||m.CuentaDestino===INV_PRE+ins)).map(m=>{ const sale=m.Cuenta===INV_PRE+ins;
       return Object.assign(Object.create(m),{MovInversion:sale?"Retiro":"Aportación",_et:(sale?"Traspaso a ":"Traspaso desde ")+String(sale?m.CuentaDestino:m.Cuenta).replace(INV_PRE,""),_tr:1}); }))
     .concat((()=>{ const eg=efGuard(); if(!eg||eg.Instrumento!==ins) return [];
@@ -3687,12 +3687,13 @@ function insAcciones(ins){
         const de=m.Tipo==="Inversión"? m.Instrumento : v>0? (m.Cuenta||m.Fuente||"") : (m.CuentaDestino||m.Instrumento||"");
         return Object.assign(Object.create(m),{MovInversion:v>0?"Aportación":"Retiro",Monto:Math.abs(v),_et:(v>0?"Traspaso desde ":"Traspaso a ")+de,_tr:1}); }).filter(Boolean); })())
     .map(m=>m._tr||m._g? m : m.Tipo==="Ingreso"? Object.assign(Object.create(m),{MovInversion:"Aportación", _et: esPresInv(m)? "Presupuesto guardado para tarjetas" : m.Fuente===NOMINA? "Ahorro de catorcena" : "Ingreso directo · "+(m.Fuente||""), _pres:esPresInv(m)}) : m.Tipo==="Pago tarjeta"? Object.assign(Object.create(m),{MovInversion:"Retiro", _et:"Pago a "+m.CuentaDestino}) : m)
-    .sort((a,b)=>a.Fecha<b.Fecha?1:-1);
+    .sort((a,b)=>a.Fecha<b.Fecha?1:-1); };
+  calc();
   // Solo consulta: las acciones (aportar, rendimiento, retirar) viven en "Opciones" de cada tarjeta
-  const y=S.hoy.slice(0,4), LY=L.filter(m=>m.Fecha.startsWith(y)), tot=t=>sum(LY.filter(m=>m.MovInversion===t));
-  ddSheet(ins, false, ()=>`<div class="small muted" style="margin:-4px 2px 10px">Saldo <b class="priv">${mx2(r.saldo)}</b> · toca un movimiento para verlo o corregirlo</div>
+  const y=S.hoy.slice(0,4); let LY; const tot=t=>sum(LY.filter(m=>m.MovInversion===t));
+  ddSheet(ins, false, ()=>{ calc(); LY=L.filter(m=>m.Fecha.startsWith(y)); return `<div class="small muted" style="margin:-4px 2px 10px">Saldo <b class="priv">${mx2(r.saldo)}</b> · toca un movimiento para verlo o corregirlo</div>
     <div class="pk-g">En ${y}</div><div class="iv-kpis priv" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 6px">${[["⬆️ Aportado",tot("Aportación")],["✨ Ganado",tot("Rendimiento")],["⬇️ Retirado",tot("Retiro")]].map(([l,v])=>`<div style="background:var(--bg);border-radius:12px;padding:8px;min-width:0"><small style="color:var(--muted);font-size:11px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${l}</small><b style="font-size:14px;white-space:nowrap">${mx(v)}</b></div>`).join("")}</div>
-    ${L.length? `<div class="pk-g">Últimos movimientos</div><div class="list">${L.slice(0,20).map(m=>`<button type="button" class="ig-row" data-v="mov:${esc(m.ID)}"><span class="dd-ic" style="--ic-bg:${ddBg(m.MovInversion)}">${m._pres?"🛒":m.MovInversion==="Retiro"?"⬇️":m.MovInversion==="Rendimiento"?"✨":"⬆️"}</span><span class="grow" style="flex:1;min-width:0"><div class="t">${esc(m._et||m.MovInversion)}</div><div class="s">${sDate(m.Fecha)} ${m.Fecha.slice(0,4)}${m._pres? " · de tu nómina · no es ahorro" : m._et? " · aportación" : m.Cuenta? (m.MovInversion==="Retiro"?" · a ":" · desde ")+esc(String(m.Cuenta).replace(INV_PRE,"")):""}</div></span><span class="amt ${m.MovInversion==="Retiro"||m.Monto<0?"neg":"pos"} priv">${m.MovInversion==="Retiro"?"−"+mx2(m.Monto) : m.Monto<0? mx2(m.Monto) : "+"+mx2(m.Monto)}</span></button>`).join("")}</div>`:`<div class="empty">Aún no hay movimientos de este instrumento. Regístralos desde <b>Opciones</b> en su tarjeta.</div>`}`,
+    ${L.length? `<div class="pk-g">Últimos movimientos</div><div class="list">${L.slice(0,20).map(m=>`<button type="button" class="ig-row" data-v="mov:${esc(m.ID)}"><span class="dd-ic" style="--ic-bg:${ddBg(m.MovInversion)}">${m._pres?"🛒":m.MovInversion==="Retiro"?"⬇️":m.MovInversion==="Rendimiento"?"✨":"⬆️"}</span><span class="grow" style="flex:1;min-width:0"><div class="t">${esc(m._et||m.MovInversion)}</div><div class="s">${sDate(m.Fecha)} ${m.Fecha.slice(0,4)}${m._pres? " · de tu nómina · no es ahorro" : m._et? " · aportación" : m.Cuenta? (m.MovInversion==="Retiro"?" · a ":" · desde ")+esc(String(m.Cuenta).replace(INV_PRE,"")):""}</div></span><span class="amt ${m.MovInversion==="Retiro"||m.Monto<0?"neg":"pos"} priv">${m.MovInversion==="Retiro"?"−"+mx2(m.Monto) : m.Monto<0? mx2(m.Monto) : "+"+mx2(m.Monto)}</span></button>`).join("")}</div>`:`<div class="empty">Aún no hay movimientos de este instrumento. Regístralos desde <b>Opciones</b> en su tarjeta.</div>`}`; },
     v=>{ if(v.startsWith("mov:")){ const m=S.movs.find(x=>x.ID===v.slice(4)); if(m) setTimeout(()=>openForm(m),250); } }, null);
 }
 function esGastoEf(m){ return m.Tipo==="Gasto"&&!fueraPpto(m); }
@@ -4388,7 +4389,7 @@ $("#fDel").onclick=()=>{
   const id=F.edit.ID, rx=repIds(id), ids=[id].concat(F.unir||[]); S.movs.forEach(m=>{ if(m.ID===rx.a||m.ID===rx.b) ids.push(m.ID); }); F.unir=null;
   S.movs=S.movs.filter(m=>!ids.includes(m.ID)); sortMovs();
   const p=pend().filter(x=>!(x.op==="save"&&ids.includes(x.o.ID))); ids.forEach(i=>p.push({op:"del",id:i})); setPend(p);
-  closeForm(); render(); toast(navigator.onLine===false? "Eliminado aquí · se borrará de tu hoja cuando tengas señal" : "Eliminando de tu hoja…"); flush();
+  closeForm(); render(); ids.forEach(i=>$$(`.zbox [data-id="${CSS.escape(String(i))}"], .zbox [data-v="mov:${CSS.escape(String(i))}"]`).forEach(x=>x.remove())); toast(navigator.onLine===false? "Eliminado aquí · se borrará de tu hoja cuando tengas señal" : "Eliminando de tu hoja…"); flush();
 };
 function submit(again){
   const t=F.t, e=$("#fErr"), v=id=>$(id).value.trim();
@@ -4943,7 +4944,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.02-167";
+const APP_BUILD="2027.01.02-168";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
