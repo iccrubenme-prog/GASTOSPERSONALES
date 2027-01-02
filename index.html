@@ -4963,7 +4963,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.02-174";
+const APP_BUILD="2027.01.02-176";
 let verAviso=false;
 function checarVersion(auto){
   if(location.protocol==="file:") return Promise.resolve(false);
@@ -4981,8 +4981,13 @@ checarVersion(true);
 // aviso después de una actualización automática (antes se recargaba en silencio y no te enterabas)
 setTimeout(()=>{ let u=""; try{ u=sessionStorage.getItem("fc_upd")||""; sessionStorage.removeItem("fc_upd"); }catch(e){}
   if(u){ const nuevo=u.split("→")[1]; if(nuevo!==APP_BUILD) toast("⚠️ No se pudo cargar la versión nueva. Cierra la app por completo y vuelve a abrirla."); } },1800);
-{ let vb=null; try{ vb=store("fc_build"); }catch(e){} if(vb!==APP_BUILD){ try{ store("fc_build",APP_BUILD); }catch(e){}
-    if(vb){ let n=0; const t=setInterval(()=>{ const sp=$("#splash"); if(++n>240){ clearInterval(t); return; } if(sp&&!sp.classList.contains("hide")) return; clearInterval(t); setTimeout(()=>toastAct("✅ App actualizada a la versión nueva ("+APP_BUILD.split("-").pop()+")","OK",()=>{},8000),600); },500); } } }
+{ let vb=null; try{ vb=store("fc_build"); }catch(e){} if(vb!==APP_BUILD){ try{ store("fc_build",APP_BUILD); if(vb) store("fc_build_aviso",APP_BUILD); }catch(e){} }
+  /* Aviso de versión nueva: una franja fija (no un mensaje que se tape con otros). Se queda pendiente hasta que la veas. */
+  if(store("fc_build_aviso")===APP_BUILD){ let n=0; const t=setInterval(()=>{ const sp=$("#splash"); if(++n>600){ clearInterval(t); return; } if(sp&&!sp.classList.contains("hide")) return; clearInterval(t);
+      if($("#updBan")) return; const d=document.createElement("div"); d.id="updBan";
+      d.style.cssText="position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 74px);z-index:65;background:#1f8a4c;color:#fff;border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgb(0 0 0 / .25);font-weight:600;font-size:14px";
+      d.innerHTML='<span style="flex:1">✅ Tu app se actualizó a la versión más reciente</span><button type="button" style="background:rgb(255 255 255 / .22);color:#fff;border:0;border-radius:99px;padding:6px 12px;font:inherit">OK</button>';
+      const fin=()=>{ try{ store("fc_build_aviso",null); }catch(e){} d.remove(); }; d.querySelector("button").onclick=fin; document.body.appendChild(d); setTimeout(fin,12000); },500); } }
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") checarVersion(false); });
 setInterval(()=>checarVersion(false),30*60*1000);
 
