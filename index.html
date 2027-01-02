@@ -2869,11 +2869,13 @@ function revisarTicket(t){
 const F = { t:"Gasto", edit:null };
 function opt(list, sel, ph){ return (ph!=null?`<option value="">${esc(ph)}</option>`:"")+list.map(v=>`<option${v===sel?" selected":""}>${esc(v)}</option>`).join(""); }
 function ctaOpts(tipos, sel, only){
-  const g={}; S.d.cuentas.concat(S.cta[MONE]&&S.cta[MONE].virtual&&((!only&&((tipos&&tipos.includes("Monedero"))||(!tipos&&F.t==="Gasto")))||only===MONE||sel===MONE)? [S.cta[MONE]] : []).filter(c=>(c.Tipo!=="Monedero"||F.t==="Gasto"||c.Cuenta===sel||c.Cuenta===only) && !String(c.Activa).toLowerCase().startsWith("n") && (only? c.Cuenta===only : (!tipos||tipos.includes(c.Tipo)))).forEach(c=>(g[c.Tipo] ||= []).push(c.Cuenta));
+  const g={}; S.d.cuentas.concat(S.cta[MONE]&&S.cta[MONE].virtual&&((!only&&((tipos&&tipos.includes("Monedero"))||(!tipos&&F.t==="Gasto")))||only===MONE||sel===MONE)? [S.cta[MONE]] : []).filter(c=>(c.Tipo!=="Monedero"||F.t==="Gasto"||c.Cuenta===sel||c.Cuenta===only) && (!String(c.Activa).toLowerCase().startsWith("n")||c.Cuenta===sel) && (only? c.Cuenta===only : (!tipos||tipos.includes(c.Tipo)))).forEach(c=>(g[c.Tipo] ||= []).push(c.Cuenta));
   return '<option value="">Elige…</option>'+Object.entries(g).map(([t,l])=>`<optgroup label="${esc(t)}">${l.map(c=>`<option${c===sel?" selected":""}>${esc(c)}</option>`).join("")}</optgroup>`).join("");
 }
 function openForm(m, lock){ if(m&&m.ID&&typeof esCashback==="function"&&esCashback(m)) return cashbackForm(m.CuentaDestino,m);
   m = m || {}; F.unir=null;
+  if(m.ID&&m.Tipo==="Inversión"&&/Movido entre cuentas/.test(m.Nota||"")&&m.Cuenta&&!String(m.Cuenta).startsWith(INV_PRE)&&m.Instrumento&&(m.MovInversion==="Aportación"||m.MovInversion==="Retiro")){
+    const ap=m.MovInversion==="Aportación"; m=Object.assign({},m,{Tipo:"Transferencia", Cuenta: ap? m.Cuenta : INV_PRE+m.Instrumento, CuentaDestino: ap? INV_PRE+m.Instrumento : m.Cuenta, Instrumento:"", MovInversion:""}); }
   const unir0=F.unir;
   F.lock = lock || null; F.descAuto = null; F.dupOk=false;
   { const tp = esTenate(m.Fuente) && m.Monto ? tenParts(m) : {app:0,prop:0}; $("#fTenA").value = tp.app||""; $("#fTenP").value = tp.prop||""; }
@@ -3133,9 +3135,9 @@ function ddSheet(title, search, body, onPick, trig){
   $("#pkScrim").classList.add("on"); requestAnimationFrame(()=>pk.classList.add("on"));
 }
 /* ===== Textos claros para cuentas ===== */
-const TIPO_TXT={"Monedero":"Lo que tienes en tu monedero Chedraui","Ahorro":"Efectivo sin invertir","Inversión":"Va directo a tu inversión","Tenate":"Ingresos de El Tenate (quedan aquí hasta que los inviertas)","Efectivo":"💵 En tu cartera · para gastar","Débito":"Tarjeta de débito","Crédito":"Tarjeta de crédito","Departamental":"Tarjeta de tienda","Vales":"Tarjeta de vales","Fondo":"Fondo de ahorro"};
+const TIPO_TXT={"Monedero":"Lo que tienes en tu monedero Chedraui","Ahorro":"Efectivo sin invertir","Inversión":"Va directo a tu inversión","Tenate":"Ingresos de El Tenate (quedan aquí hasta que los inviertas)","Efectivo":"💵 En tu cartera · gasto del día a día","Débito":"Tarjeta de débito","Crédito":"Tarjeta de crédito","Departamental":"Tarjeta de tienda","Vales":"Tarjeta de vales","Fondo":"Fondo de ahorro"};
 function valesSaldo(){ return S.movs.filter(m=>(m.Tipo==="Ingreso"&&m.Fuente===VALES)||pagoVales(m)).reduce((s,m)=>s+(m.Tipo==="Ingreso"?m.Monto:-m.Monto),0); }
-function ctaSub(n,t){ if(t==="Monedero") return "Saldo en monedero "+mx2(monSaldo(F.edit&&F.edit.ID)); if(t==="Tenate") return "Ingresos de El Tenate · por invertir "+mx2(Math.max(0,saldosCuentas()[n]||0)); if(t==="Ahorro") return "🐷 Guardado, no es para gastar · "+mx2(saldoAhorroCta()); if(t==="Inversión"){ const x=(typeof saldosInversion==="function"? saldosInversion() : {})[String(n).replace(INV_PRE,"")]; return "Inversión · saldo "+mx(x? x.saldo : 0); } return t==="Tenate" ? "Saldo "+mx2(saldosCuentas()[n]||0) : t==="Vales" ? "Saldo en vales "+mx2(valesSaldo()) : (TIPO_TXT[t]||t||""); }
+function ctaSub(n,t){ if(t==="Monedero") return "Saldo en monedero "+mx2(monSaldo(F.edit&&F.edit.ID)); if(t==="Tenate") return "Ingresos de El Tenate · por invertir "+mx2(Math.max(0,saldosCuentas()[n]||0)); if(t==="Ahorro") return "🐷 Guardado para imprevistos · "+mx2(saldoAhorroCta()); if(t==="Inversión"){ const x=(typeof saldosInversion==="function"? saldosInversion() : {})[String(n).replace(INV_PRE,"")]; return "Inversión · saldo "+mx(x? x.saldo : 0); } return t==="Tenate" ? "Saldo "+mx2(saldosCuentas()[n]||0) : t==="Vales" ? "Saldo en vales "+mx2(valesSaldo()) : (TIPO_TXT[t]||t||""); }
 function updVeh(){
   const isAuto=F.t==="Gasto"&&S.autoCats.has($("#fCat").value), txt=$("#fDesc").value+" "+$("#fSub").value;
   const gas=/gasolin|combustib|di[eé]sel|magna|premium/i.test(txt), serv=/servicio|afinaci|aceite|llanta|mantenim|verificaci|refacci|bater[ií]a|frenos/i.test(txt);
@@ -4478,7 +4480,7 @@ function submit(again){
     /* Entre cuentas e inversiones: cuenta → inversión = aportación; inversión → cuenta = retiro; inversión → inversión = traspaso entre las dos */
     if(t==="Transferencia"){ const ai=String(o.Cuenta).startsWith(INV_PRE), di=String(o.CuentaDestino).startsWith(INV_PRE), nA=String(o.Cuenta).slice(INV_PRE.length), nD=String(o.CuentaDestino).slice(INV_PRE.length);
       if(ai!==di){ const auto=!$("#fDesc").value.trim(); o.Tipo="Inversión"; o.MovInversion= di? "Aportación":"Retiro"; o.Instrumento= di? nD : nA; o.Cuenta= di? o.Cuenta : o.CuentaDestino; o.CuentaDestino="";
-        if(auto||/INV:/.test(o.Descripcion||"")) o.Descripcion= di? o.Cuenta+" → "+nD : nA+" → "+o.Cuenta; o.Nota=(o.Nota? o.Nota+" · ":"")+"Movido entre cuentas"; }
+        if(auto||/INV:/.test(o.Descripcion||"")) o.Descripcion= di? o.Cuenta+" → "+nD : nA+" → "+o.Cuenta; if(!/Movido entre cuentas/.test(o.Nota||"")) o.Nota=(o.Nota? o.Nota+" · ":"")+"Movido entre cuentas"; else o.Nota=String(o.Nota).replace(/(Movido entre cuentas)( · Movido entre cuentas)+/g,"$1"); }
       else if(ai&&di&&(auto0(o)||/INV:/.test(o.Descripcion||""))) o.Descripcion=nA+" → "+nD; }
     if(t==="Pago tarjeta"&&String(o.Cuenta).startsWith(INV_PRE)){ o.Instrumento=o.Cuenta.slice(INV_PRE.length); o.Cuenta=""; o.Nota=(o.Nota&&!/Pagado desde inversión/.test(o.Nota)? o.Nota+" · ":(o.Nota||""))+(/Pagado desde inversión/.test(o.Nota||"")?"":"Pagado desde inversión"); } }
   else if(t==="Inversión"){ o.MovInversion=v("#fInvM"); o.Instrumento=v("#fIns"); if(!o.Instrumento) return e.textContent="Elige el instrumento."; if(o.MovInversion!=="Rendimiento"){ o.Cuenta=v("#fCta"); if(!o.Cuenta) return e.textContent="Elige la cuenta."; } if(!o.Descripcion) o.Descripcion=o.MovInversion+" "+o.Instrumento;
@@ -4967,7 +4969,7 @@ function syncPill(on,txt){ let p=$("#syncPill");
 }
 
 /* ===== Detecta versión nueva de la app (el celular suele dejar la app abierta en segundo plano sin recargarla) ===== */
-const APP_BUILD="2027.01.02-178";
+const APP_BUILD="2027.01.02-180";
 let verAviso=false;
 /* Aviso con botón: hay una versión nueva mientras usas la app. Tú decides cuándo actualizar. */
 function avisoNuevaVersion(nueva){ if($("#nvBan")) return; const d=document.createElement("div"); d.id="nvBan";
